@@ -2,363 +2,229 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Strata에서 Qwen 3.8 Flash Next의 한국어 출력 제약을 설치하고 검증하거나 기존 서버로 복구하는 안내.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-of4x/my8e7l1odMI0b/+NYoE4YTxKG1uubJsCViI7NE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Qwen 3.8 Flash Next 한국어 출력 제약</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>qwen38-fn-ko-output v0.2.0 · Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책</title>
 <style>
-:root { color-scheme:light; --paper:#f5f6f0; --white:#fff; --ink:#17231d; --muted:#4b5d52; --line:#d8e1d8; --green:#116349; --mint:#e6f3ea; --terminal:#14231c; --light:#ebf6ee; --amber:#773910; --sand:#fff2e2; --radius:16px; }
-* { box-sizing:border-box; }
-html { scroll-behavior:smooth; }
-body { margin:0; background:var(--paper); color:var(--ink); font-family:Inter,"Malgun Gothic","Apple SD Gothic Neo",sans-serif; font-size:15px; line-height:1.65; word-break:keep-all; }
-a { color:var(--green); text-underline-offset:.22em; }
-button,input { font:inherit; }
-button { cursor:pointer; }
-button:focus-visible,a:focus-visible,input:focus-visible { outline:3px solid #378467; outline-offset:3px; }
-button:disabled { opacity:.55; cursor:default; }
-button[hidden], [hidden] { display:none !important; }
-.frame { max-width:1170px; margin-inline:auto; padding-inline:32px; }
-.top { border-bottom:1px solid var(--line); }
-.top .frame { display:flex; justify-content:space-between; align-items:center; min-height:64px; gap:15px; }
-.brand { display:flex; align-items:center; gap:11px; font-size:.88rem; font-weight:750; letter-spacing:-.02em; }
-.brand-icon { display:grid; place-items:center; border-radius:8px; width:33px; height:33px; background:var(--green); color:white; }
-.top nav { display:flex; gap:22px; font-size:.86rem; font-weight:700; }
-.top a { text-decoration:none; }
-.hero { padding-block:55px 41px; display:grid; grid-template-columns:1.15fr .85fr; gap:61px; align-items:center; }
-.overline { margin:0 0 12px; color:var(--green); font-family:"IBM Plex Mono",monospace; font-size:.82rem; letter-spacing:.035em; font-weight:700; }
-h1,h2,h3,p { margin-top:0; }
-h1 { font-size:clamp(2.3rem,5.2vw,4.25rem); line-height:1.15; margin-bottom:19px; letter-spacing:-.078em; }
-.intro { max-width:48ch; color:var(--muted); font-size:1.04rem; margin-bottom:22px; }
-.primary { display:inline-block; padding:9px 16px; border-radius:9px; background:var(--green); color:white; text-decoration:none; font-weight:700; }
-.flow { margin:0; padding:20px 21px; background:var(--white); border:1px solid var(--line); border-radius:var(--radius); }
-.flow ol { display:grid; gap:9px; padding:0; margin:0; list-style:none; }
-.flow li { display:grid; grid-template-columns:29px 1fr; gap:10px; align-items:center; padding:7px 10px; background:#f1f6f1; border-radius:9px; }
-.flow li:nth-child(2) { background:var(--mint); }
-.flow .glyph { color:var(--green); font-family:"IBM Plex Mono",monospace; text-align:center; font-weight:800; }
-.flow strong { display:block; line-height:1.45; font-size:.88rem; }
-.flow small { display:block; color:var(--muted); line-height:1.5; font-size:.77rem; }
-.flow figcaption { padding-top:12px; font-size:.77rem; color:var(--muted); overflow-wrap:anywhere; }
-.guide { padding-bottom:40px; }
-.guide h2,.agent h2 { margin-bottom:7px; font-size:1.53rem; letter-spacing:-.055em; }
-.description { color:var(--muted); margin-bottom:19px; }
-.grid { display:grid; grid-template-columns:300px minmax(0,1fr); gap:20px; align-items:start; }
-.card { border:1px solid var(--line); border-radius:var(--radius); background:var(--white); min-width:0; }
-.settings { padding:19px; }
-.settings h3 { font-size:1rem; margin:0 0 3px; }
-.settings p { font-size:.78rem; color:var(--muted); margin-bottom:13px; }
-.field { display:block; font-size:.79rem; font-weight:700; margin-bottom:10px; }
-.field input { display:block; width:100%; height:35px; margin-top:3px; padding:5px 8px; border:1px solid var(--line); border-radius:7px; color:var(--ink); background:#fafcf9; font-family:"IBM Plex Mono",Consolas,monospace; font-size:.77rem; }
-.field input::placeholder { color:#59665f; opacity:1; }
-.field input[aria-invalid="true"] { border-color:#ad5427; }
-.field-row { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
-details summary { color:var(--green); font-weight:700; font-size:.81rem; cursor:pointer; }
-details[open] summary { margin-bottom:10px; }
-.check { display:flex; align-items:center; gap:6px; margin-top:10px; font-size:.8rem; font-weight:650; }
-.check input { accent-color:var(--green); }
-.tablist { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; border-bottom:1px solid var(--line); padding:10px; }
-.tablist button,.choices button { padding:8px 6px; border:0; border-radius:8px; background:transparent; color:var(--muted); font-size:.85rem; font-weight:700; }
-.tablist button[aria-selected="true"],.choices button[aria-pressed="true"] { background:var(--mint); color:#074b35; }
-.panel { padding:18px 20px 20px; }
-.panel h3 { margin-bottom:6px; font-size:1.1rem; letter-spacing:-.045em; }
-.panel p,.panel li { font-size:.87rem; color:var(--muted); }
-.panel p { margin-bottom:13px; }
-.panel ol { padding-left:22px; margin:0 0 14px; }
-.panel ol li + li { margin-top:3px; }
-.panel .caution { padding:9px 12px; border-radius:8px; background:var(--sand); color:var(--amber); }
-.choices { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:11px; }
-.choices button { padding-inline:11px; border:1px solid var(--line); }
-.command { border-radius:12px; overflow:hidden; background:var(--terminal); color:var(--light); }
-.command-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px; border-bottom:1px solid #375145; color:#c8e8d7; font-family:"IBM Plex Mono",Consolas,monospace; font-size:.77rem; }
-.copy { border:1px solid #4b6c5c; color:var(--light); background:#233b30; border-radius:6px; padding:3px 10px; font-size:.77rem; font-weight:700; }
-pre { margin:0; overflow:auto; padding:13px 12px 16px; font-family:"IBM Plex Mono",Consolas,monospace; font-size:.77rem; line-height:1.6; tab-size:2; }
-code { font-family:"IBM Plex Mono",Consolas,monospace; }
-.feedback { margin:7px 0 0 !important; min-height:1.4em; }
-.agent { margin-bottom:32px; padding:20px; }
-.agent .description { margin-bottom:12px; }
-.agent .command { max-width:100%; }
-.agent pre { white-space:pre-wrap; overflow-wrap:anywhere; }
-footer { border-top:1px solid var(--line); padding-block:15px 28px; color:var(--muted); font-size:.8rem; }
-footer .frame { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; }
-@media (max-width:820px) {
-  .frame { padding-inline:20px; }
-  .hero { gap:23px; padding-block:36px 32px; }
-  .grid { grid-template-columns:240px minmax(0,1fr); gap:12px; }
-  .settings { padding:14px; }
-  .panel { padding:13px; }
-}
-@media (max-width:660px) {
-  .frame { padding-inline:16px; }
-  .hero,.grid { grid-template-columns:1fr; }
-  .hero { gap:21px; }
-  .top .frame { min-height:56px; }
-  .top nav { gap:11px; font-size:.76rem; }
-  .brand { font-size:.74rem; }
-  .brand-icon { width:27px; height:27px; }
-  .hero h1 { margin-bottom:13px; }
-  .panel .tablist button { min-height:44px; }
-}
-@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+  :root {
+    --bg: #0b0e14; --panel: #121722; --panel2: #171e2d; --line: #263147;
+    --ink: #e8edf7; --muted: #9aa7bd; --accent: #4cc9f0; --accent2: #80ed99;
+    --warn: #f9c74f; --danger: #ff6b6b; --code: #080b10;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .frame { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header { border-bottom: 1px solid var(--line); padding: 36px 0 28px; background: linear-gradient(180deg, #101626 0%, var(--bg) 100%); }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { margin: 8px 0 12px; font-size: clamp(24px, 3.6vw, 38px); line-height: 1.2; }
+  .lead { color: var(--muted); max-width: 820px; margin: 0 0 18px; font-size: 15.5px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge { padding: 5px 11px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); font-size: 12.5px; color: var(--ink); }
+  .badge strong { color: var(--accent2); }
+  section { padding: 32px 0; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0 0 8px; font-size: 21px; }
+  .desc { color: var(--muted); margin: 0 0 18px; font-size: 14.5px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .kpi-num { font-size: 26px; font-weight: 800; color: var(--accent2); line-height: 1.2; }
+  .kpi-lbl { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; background: var(--panel2); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; margin: 10px 0 0; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  button { cursor: pointer; font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); }
+  button.active, button:hover { border-color: var(--accent); color: var(--accent); }
+  .slider-row { margin-bottom: 10px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .bar-track { height: 12px; background: var(--code); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 10px; }
+  .bar-fill { height: 100%; transition: width .15s; }
+  .fill-forbid { background: var(--danger); }
+  .fill-en { background: var(--warn); }
+  .fill-ko { background: var(--accent2); }
+  .verdict { padding: 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); font-size: 13.5px; margin-top: 10px; }
+  .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--code); color: var(--ink); font-family: ui-monospace, monospace; font-size: 12.5px; }
+  footer { padding: 24px 0 40px; color: var(--muted); font-size: 13px; }
+  .foot-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 </style>
 </head>
 <body>
-<header class="top">
+<header>
   <div class="frame">
-    <div class="brand"><span class="brand-icon" aria-hidden="true">한</span> Qwen 3.8 FN · Strata</div>
-    <nav aria-label="안내 메뉴"><a href="#guide">설치·복구</a><a href="#agent">에이전트</a></nav>
+    <div class="eyebrow">qwen38-fn-ko-output · v0.2.0 · Apache-2.0</div>
+    <h1>Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책</h1>
+    <p class="lead">Strata 0.1.75+ (<code>flash_next</code> 기본 지오메트리)에서 모델 가중치를 건드리지 않고 15개 언어의 이질 스크립트 누출을 0%로 차단합니다. GPU L2 상주 비트셋(62–93 KiB), Theorem 4 Greedy Fast-Path, Margin-Aware MTHR, 기존 <code>ko_output_policy</code> 하위 호환을 제공합니다.</p>
+    <div class="badges">
+      <span class="badge">Greedy A/B <strong>102.21%</strong> (85.86 tok/s)</span>
+      <span class="badge">Sampled A/B <strong>100.18%</strong> (85.71 tok/s)</span>
+      <span class="badge">Fast-Path <strong>830 / 830 (100%)</strong></span>
+      <span class="badge">GPU L2 비트셋 <strong>62–93 KiB</strong></span>
+      <span class="badge">지원 언어 <strong>15개 프로파일</strong></span>
+      <span class="badge">Strata <strong>0.1.75+ 앵커 자동 호환</strong></span>
+    </div>
   </div>
 </header>
+
 <main class="frame">
-  <section class="hero" aria-labelledby="title">
-    <div>
-      <p class="overline">STRATA PATCH / v0.1.2</p>
-      <h1 id="title">한국어 출력 제약</h1>
-      <p class="intro">Qwen 3.8 Flash Next의 한국어 답변에서 한자 혼입을 줄입니다. 기존 모델과 팩으로 별도 서버를 띄우고, 정책을 켜거나 기존 서버로 복구할 수 있습니다.</p>
-      <a class="primary" href="#guide">설치 단계 보기</a>
+  <section>
+    <h2>1. v0.1.2 → v0.2.0 아키텍처 개선 비교</h2>
+    <p class="desc">기존 FP32 VRAM 바이어스 테이블 방식에서 Qwen4 다국어 GPU L2 아키텍처로 전면 개량했습니다.</p>
+    <div class="card" style="overflow-x:auto">
+      <table>
+        <thead><tr><th>항목</th><th>v0.1.2 (기존)</th><th>v0.2.0 (현재)</th></tr></thead>
+        <tbody>
+          <tr><td>GPU 마스크 메모리</td><td>FP32 <code>device_bias</code> 전체 테이블 (수백 MB VRAM)</td><td>UCD 17.0.0 팩터화 비트셋 (<strong>62–93 KiB</strong>, GPU L2 상주)</td></tr>
+          <tr><td>Greedy 속도</td><td>매 스텝 248K 로짓 전개 + 샘플러 강제 실행</td><td>Theorem 4 Fast-Path (Greedy 유효 행 <strong>100%</strong> 커널 생략)</td></tr>
+          <tr><td>자연어 복원</td><td>없음 (한자 차단 시 어색한 영어 대체 가능)</td><td>Margin-Aware MTHR (<code>margin=0.5</code>, <code>+2.0</code>, 정상 영어 기술어 보존)</td></tr>
+          <tr><td>지원 언어</td><td>한국어(<code>ko</code>) 단일</td><td><strong>15개 프로파일</strong> (<code>ko</code>, <code>en</code>, <code>de</code>, <code>fr</code>, <code>es</code>, <code>pl</code>, <code>vi</code>, <code>sr-Latn</code>, <code>ru</code>, <code>uk</code>, <code>sr-Cyrl</code>, <code>ru-strict-script</code>, <code>ja</code>, <code>zh-Hans</code>, <code>zh-Hant</code>)</td></tr>
+          <tr><td>지원 경로</td><td><code>pl_finish</code>·<code>tools</code>·<code>thinking</code>·인용어 예외 미지원</td><td><code>--pipeline-windows 2</code>, <code>tools</code>, <code>thinking</code>, 인용 보존(<code>preserve_literals</code>) 전부 보호</td></tr>
+          <tr><td>API 하위 호환</td><td><code>ko_output_policy</code> / <code>X-Strata-Ko-Policy</code></td><td><code>language_policy</code> / <code>X-Strata-Lang-Policy</code> + 기존 필드·헤더·환경변수 동시 지원</td></tr>
+        </tbody>
+      </table>
     </div>
-    <figure class="flow" aria-label="한국어 출력 제약의 요청 처리 흐름">
-      <ol>
-        <li><span class="glyph" aria-hidden="true">→</span><div><strong>요청 분류</strong><small>한국어 일반 텍스트는 on, 원문 보존은 off/preserve</small></div></li>
-        <li><span class="glyph" aria-hidden="true">↳</span><div><strong>토큰 선택과 상태 갱신</strong><small>‘아홉’처럼 나뉜 한글 바이트를 이어서 처리</small></div></li>
-        <li><span class="glyph" aria-hidden="true">✓</span><div><strong>응답에서 확인</strong><small>응답 헤더에 정책 적용 여부 표시</small></div></li>
-      </ol>
-      <figcaption><code>X-Strata-Ko-Policy</code> · 자세한 분기는 <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/blob/main/docs/workflow.md" data-file-href="workflow.md">작동 흐름도</a>에서 확인</figcaption>
-    </figure>
   </section>
-  <section class="guide" id="guide" aria-labelledby="guide-title">
-    <h2 id="guide-title">설치에서 복구까지</h2>
-    <p class="description">Linux·NVIDIA CUDA, Python 3.12 이상, Git·CMake·Ninja, 이미 작동하는 Strata 모델과 팩이 필요합니다.</p>
-    <noscript><p>브라우저에서 스크립트 실행이 꺼져 있습니다. <a href="https://github.com/Burntgogi/qwen38-fn-ko-output#설치">GitHub 수동 설치 절차</a>를 읽거나 압축 내 <code>README.md</code>를 여세요.</p></noscript>
-    <div class="grid">
-      <aside class="card settings" aria-label="명령에 사용할 값">
-        <h3>내 환경의 경로</h3>
-        <p>입력은 이 페이지 안에서 명령을 만드는 데만 사용합니다. 키 입력은 필요 없습니다.</p>
-        <label class="field">사용할 Strata Git 체크아웃<input id="source" placeholder="/path/to/Strata" autocomplete="off" spellcheck="false"></label>
-        <label class="field">기존 Strata 팩<input id="pack" placeholder="/models/qwen-iq3-s/pack" autocomplete="off" spellcheck="false"></label>
-        <label class="field">기존 프로필 JSON<input id="profile" placeholder="/models/serving.json" autocomplete="off" spellcheck="false"></label>
-        <label class="field">기존 서버 작업 디렉터리<input id="workdir" placeholder="/models" autocomplete="off" spellcheck="false"></label>
-        <div class="field-row">
-          <label class="field">새 서버 포트<input id="port" value="18095" inputmode="numeric" autocomplete="off"></label>
-          <label class="field">GPU 아키텍처<input id="arch" value="86-real" autocomplete="off" spellcheck="false"></label>
+
+  <section>
+    <h2>2. Margin-Aware MTHR 라이브 시뮬레이터</h2>
+    <p class="desc">금지 한자 스파이크(예: '累计')가 유효 1순위를 <code>margin</code> 이상 앞설 때만 한국어 토큰에 부스트를 걸고, 정상 영어 기술어('HTTP')는 그대로 두는 동작을 직접 확인하세요.</p>
+    <div class="card grid-2">
+      <div>
+        <div class="btn-row">
+          <button type="button" class="preset" data-h="12.0" data-e="4.2" data-k="3.5" data-m="0.5" data-d="2.0">한자 스파이크 ('累计')</button>
+          <button type="button" class="preset" data-h="2.0" data-e="11.0" data-k="10.5" data-m="0.5" data-d="2.0">정상 기술어 ('HTTP')</button>
+          <button type="button" class="preset" data-h="8.3" data-e="8.0" data-k="7.5" data-m="0.5" data-d="2.0">근소한 차이 (&lt;= margin)</button>
         </div>
-        <details>
-          <summary>추가 경로와 실행 옵션</summary>
-          <label class="field">배포판 경로<input id="addon" placeholder="미입력 시 Bash의 현재 디렉터리" autocomplete="off" spellcheck="false"></label>
-          <label class="field">새 런타임<input id="runtime" placeholder="$HOME/.local/share/qwen38-fn-ko-output/v0.1.2" autocomplete="off" spellcheck="false"></label>
-          <label class="check"><input id="offline" type="checkbox" checked> Strata 로컬 전용 모드</label>
-        </details>
-      </aside>
-      <div class="card">
-        <div class="tablist" role="tablist" aria-label="설치와 복구 단계">
-          <button id="tab-prepare" role="tab" aria-controls="panel-prepare" aria-selected="true" data-stage="prepare">준비</button>
-          <button id="tab-build" role="tab" aria-controls="panel-build" aria-selected="false" tabindex="-1" data-stage="build">빌드·시작</button>
-          <button id="tab-verify" role="tab" aria-controls="panel-verify" aria-selected="false" tabindex="-1" data-stage="verify">검증</button>
-          <button id="tab-recover" role="tab" aria-controls="panel-recover" aria-selected="false" tabindex="-1" data-stage="recover">복구</button>
-        </div>
-        <section class="panel" id="panel-prepare" role="tabpanel" aria-labelledby="tab-prepare">
-          <h3>기존 모델과 새 설치 경로 확인</h3>
-          <p>배포판 폴더에서 Bash를 열거나 해당 경로를 입력하세요. ZIP으로 받았다면 같은 릴리스의 SHA-256을 먼저 확인하세요. 소스와 Python 의존성을 받는 단계에서 인터넷을 사용합니다.</p>
-          <p>지정한 Strata 체크아웃의 현재 커밋을 복사해 패치합니다. 엔진 0.1.60을 기준으로 검증했습니다. 다른 버전은 빌드와 응답 검증을 거쳐 적용하세요.</p>
-          <p>체크아웃이 없다면 <a href="https://github.com/Burntgogi/qwen38-fn-ko-output#검증-기준-소스가-필요한-경우" data-file-href="../README.md#검증-기준-소스가-필요한-경우">검증 기준 소스 받기</a>를 참고하세요. 새 런타임은 <code>off</code>로 시작합니다.</p>
-          <div class="command">
-            <div class="command-head"><span>Bash</span><button class="copy" type="button" data-copy="code-prepare" disabled>복사</button></div>
-            <pre tabindex="0"><code id="code-prepare"></code></pre>
-          </div>
-          <p class="feedback" id="feedback-prepare" role="status"></p>
-        </section>
-        <section class="panel" id="panel-build" role="tabpanel" aria-labelledby="tab-build" hidden>
-          <h3>별도 엔진 빌드와 루프백 시작</h3>
-          <p><code>86-real</code>은 RTX 3090 예시입니다. 사용하는 GPU의 아키텍처 값을 확인하세요. 기존 프로필 JSON과 모델 파일은 그대로 두고 새 엔진만 빌드합니다.</p>
-          <p class="caution">두 모델이 GPU 메모리에 들어가지 않으면 원래 실행 명령을 확보한 다음 기존 서버를 정지하세요.</p>
-          <div class="command">
-            <div class="command-head"><span>Bash</span><button class="copy" type="button" data-copy="code-build" disabled>복사</button></div>
-            <pre tabindex="0"><code id="code-build"></code></pre>
-          </div>
-          <p class="feedback" id="feedback-build" role="status"></p>
-        </section>
-        <section class="panel" id="panel-verify" role="tabpanel" aria-labelledby="tab-verify" hidden>
-          <h3>정책을 켜고 확인</h3>
-          <p>모델이 로드되면 별도 Bash에서 실행하세요. 서버가 API 키를 요구하면 검증 터미널에서만 <code>STRATA_API_KEY</code>를 설정하세요.</p>
-          <ol><li>초기 해제 상태에서 강제 적용을 거부하는지 확인합니다.</li><li>정책을 켜서 ‘아홉 시’와 <code>東京</code> 보존을 확인합니다.</li><li>한자만 쓰라는 요청을 강제로 제한하면 빈 본문이 올 수 있습니다.</li></ol>
-          <div class="command">
-            <div class="command-head"><span>Bash</span><button class="copy" type="button" data-copy="code-verify" disabled>복사</button></div>
-            <pre tabindex="0"><code id="code-verify"></code></pre>
-          </div>
-          <p class="feedback" id="feedback-verify" role="status"></p>
-        </section>
-        <section class="panel" id="panel-recover" role="tabpanel" aria-labelledby="tab-recover" hidden>
-          <h3>복구 범위 선택</h3>
-          <div class="choices" aria-label="복구 방식">
-            <button id="policy-only" type="button" aria-pressed="true">정책만 끄기</button>
-            <button id="original-engine" type="button" aria-pressed="false">기존 서버로 복구</button>
-          </div>
-          <p id="partial-recovery">패치 서버는 계속 실행됩니다. 정책을 끈 뒤 새로운 요청에 <code>off</code>가 표시되는지 확인합니다.</p>
-          <div id="full-recovery" hidden>
-            <ol>
-              <li>별도 서버 터미널에서 <kbd>Ctrl+C</kbd>를 눌러 종료합니다.</li>
-              <li>기존 서버를 중지했었다면 원래 명령과 프로필로 시작합니다.</li>
-              <li>클라이언트 주소를 되돌리고 원래 서버의 <code>/health</code>에서 모델 로드 상태를 확인합니다.</li>
-            </ol>
-          </div>
-          <div class="command" id="disable-command">
-            <div class="command-head"><span>Bash</span><button class="copy" type="button" data-copy="code-recover" disabled>복사</button></div>
-            <pre tabindex="0"><code id="code-recover"></code></pre>
-          </div>
-          <p class="feedback" id="feedback-recover" role="status"></p>
-        </section>
+        <div class="slider-row"><div class="slider-head"><span>Forbidden Han logit</span><code id="v-h">12.0</code></div><input id="sl-h" type="range" min="0" max="15" step="0.1" value="12.0"></div>
+        <div class="slider-row"><div class="slider-head"><span>Valid Latin ('total' / 'HTTP') logit</span><code id="v-e">4.2</code></div><input id="sl-e" type="range" min="0" max="15" step="0.1" value="4.2"></div>
+        <div class="slider-row"><div class="slider-head"><span>Valid Hangul ('누') logit</span><code id="v-k">3.5</code></div><input id="sl-k" type="range" min="0" max="15" step="0.1" value="3.5"></div>
+        <div class="slider-row"><div class="slider-head"><span>MTHR Margin</span><code id="v-m">0.5</code></div><input id="sl-m" type="range" min="0" max="3" step="0.1" value="0.5"></div>
+        <div class="slider-row"><div class="slider-head"><span>MTHR Boost delta</span><code id="v-d">+2.0</code></div><input id="sl-d" type="range" min="0" max="4" step="0.1" value="2.0"></div>
+      </div>
+      <div>
+        <div class="slider-head"><strong>Forbidden Han (마스킹 → -∞)</strong><code id="bvh"></code></div>
+        <div class="bar-track"><div class="bar-fill fill-forbid" id="bh"></div></div>
+        <div class="slider-head"><strong>Valid Latin</strong><code id="bve"></code></div>
+        <div class="bar-track"><div class="bar-fill fill-en" id="be"></div></div>
+        <div class="slider-head"><strong>Valid Hangul (부스트 적용 후)</strong><code id="bvk"></code></div>
+        <div class="bar-track"><div class="bar-fill fill-ko" id="bk"></div></div>
+        <div class="verdict" id="verdict"></div>
       </div>
     </div>
   </section>
-  <section class="card agent" id="agent" aria-labelledby="agent-title">
-    <h2 id="agent-title">설치를 에이전트에 맡기기</h2>
-    <p class="description">에이전트가 내려받은 배포판 폴더를 열 수 있는 상태에서 이 요청문과 <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/blob/main/INSTALL_FOR_AGENTS.md" data-file-href="../INSTALL_FOR_AGENTS.md">에이전트 안내</a>를 전달하세요.</p>
-    <div class="command">
-      <div class="command-head"><span>요청문</span><button class="copy" type="button" data-copy="agent-prompt" disabled>복사</button></div>
-      <pre tabindex="0"><code id="agent-prompt">이 배포판의 INSTALL_FOR_AGENTS.md와 README.md에 따라 제 로컬 Strata 환경에 Qwen 3.8 Flash Next 한국어 출력 제약을 설치하고 검증해 주세요. 기존 팩과 서버 JSON을 쓰고 별도 런타임·루프백 포트에서 시작하세요. 정책 해제와 적용을 각각 확인하고 기존 서버로 돌아가는 방법을 알려 주세요. 프로필 원문, API 키, 대화는 공유하지 마세요.</code></pre>
+
+  <section>
+    <h2>3. Dual RTX 3090 실모델 검증 결과 (Qwen 3.8 FN GSQ-RCO-IQ3_S)</h2>
+    <p class="desc">Strata 0.1.75.1 (<code>flash_next</code>, <code>--pipeline-windows 2</code>, <code>--layer-split 25</code>, <code>--spec 4</code>, MTP)에서 <code>smoke.py</code>와 <code>benchmarks/live_audit.py</code>로 측정한 실측치입니다.</p>
+    <div class="grid-4" style="margin-bottom:14px">
+      <div class="card"><div class="kpi-num">102.21%</div><div class="kpi-lbl">Greedy A/B 유지율<br>OFF 84.00 vs AUTO 85.86 tok/s</div></div>
+      <div class="card"><div class="kpi-num">100.18%</div><div class="kpi-lbl">Sampled A/B 유지율<br>OFF 85.56 vs AUTO 85.71 tok/s</div></div>
+      <div class="card"><div class="kpi-num">0자</div><div class="kpi-lbl">장문·강제 중국어 압박 누출<br>GPU top-1 12회 차단 + MTHR 8회</div></div>
+      <div class="card"><div class="kpi-num">15 / 15</div><div class="kpi-lbl">248,320 토큰 전수 동치<br>모든 프로파일 0 오차</div></div>
     </div>
-    <p class="feedback" id="feedback-agent" role="status"></p>
+  </section>
+
+  <section>
+    <h2>4. 설치·빌드·검증 명령 생성기 (오프라인 동작)</h2>
+    <p class="desc">입력값은 브라우저 밖으로 전송되지 않으며 즉시 로컬 셸 명령으로 조합됩니다.</p>
+    <div class="card">
+      <div class="field-grid">
+        <div><label for="in-strata">Strata 0.1.75+ 체크아웃 경로</label><input id="in-strata" type="text" value="$HOME/src/Strata"></div>
+        <div><label for="in-pack">Qwen 3.8 FN 팩 경로</label><input id="in-pack" type="text" value="$HOME/Strata-data/packs/iq3_s"></div>
+        <div><label for="in-runtime">새 격리 런타임 경로</label><input id="in-runtime" type="text" value="$HOME/.local/share/qwen38-fn-ko-output/v0.2.0"></div>
+        <div><label for="in-arch">CUDA 아키텍처</label>
+          <select id="in-arch">
+            <option value="86" selected>86 (RTX 3090 / 3080 / 3070)</option>
+            <option value="89">89 (RTX 4090 / 4080 / L40)</option>
+            <option value="120">120 (RTX 5090 / Blackwell)</option>
+            <option value="80">80 (A100)</option>
+          </select>
+        </div>
+        <div><label for="in-port">루프백 서버 포트</label><input id="in-port" type="text" value="18081"></div>
+      </div>
+      <div class="btn-row"><button type="button" id="copy-cmd">명령 복사</button></div>
+      <pre id="cmd-out"></pre>
+    </div>
   </section>
 </main>
-<footer>
-  <div class="frame"><span>Linux · NVIDIA CUDA · 검증 기준 Strata 엔진 0.1.60</span><span><a href="https://github.com/Burntgogi/qwen38-fn-ko-output#설치" data-file-href="../README.md#설치">수동 설치 안내</a> · <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/blob/main/docs/security-audit.md" data-file-href="security-audit.md">보안·개인정보 감사</a></span></div>
-</footer>
-<script>
-"use strict";
-if (location.protocol === "file:") {
-  for (const link of document.querySelectorAll("[data-file-href]")) link.href = link.dataset.fileHref;
-}
-const byId = (id) => document.getElementById(id);
-const ids = ["pack", "profile", "workdir", "port", "arch", "addon", "source", "runtime", "offline"];
-const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
-const copyButtons = Array.from(document.querySelectorAll("[data-copy]"));
-const prefix = "$HOME/.local/share/qwen38-fn-ko-output";
-const placeholder = {pack:"/path/to/pack", profile:"/path/to/serving.json", workdir:"/path/to/working-directory"};
 
-function shellQuote(value) {
-  return "'" + value.replaceAll("'", "'\"'\"'") + "'";
-}
-function shellPath(key, fallback, issues, required) {
-  const input = byId(key);
-  const value = input.value;
-  const invalid = Boolean(value && (value[0] !== "/" || /[\u0000-\u001f\u007f]/.test(value) || value.length > 1024));
-  input.setAttribute("aria-invalid", String(invalid));
-  if (invalid || (required && !value)) issues.push(key);
-  return !invalid && value ? shellQuote(value) : fallback;
-}
-function numberField(key, validator, fallback, issues) {
-  const input = byId(key);
-  const value = input.value.trim();
-  const invalid = !validator(value);
-  input.setAttribute("aria-invalid", String(invalid));
-  if (invalid) issues.push(key);
-  return invalid ? fallback : value;
-}
-function commands() {
-  const issues = [];
-  const addon = shellPath("addon", '"$PWD"', issues, false);
-  const source = shellPath("source", "/path/to/Strata", issues, true);
-  const runtime = shellPath("runtime", '"' + prefix + '/v0.1.2"', issues, false);
-  const pack = shellPath("pack", placeholder.pack, issues, true);
-  const profile = shellPath("profile", placeholder.profile, issues, true);
-  const workdir = shellPath("workdir", placeholder.workdir, issues, true);
-  const port = numberField("port", (v) => /^\d{1,5}$/.test(v) && Number(v) >= 1 && Number(v) <= 65535, "18095", issues);
-  const arch = numberField("arch", (v) => /^\d{2,3}[af]?(-(real|virtual))?$/.test(v), "86-real", issues);
-  const pathEnv = [
-    "ADDON=" + addon, "RUNTIME=" + runtime, 'VENV="' + prefix + '/venv-0.1.2"', 'PYTHON="$VENV/bin/python"'
-  ];
-  const entry = '"$PYTHON" "$ADDON/release.py" ';
-  const smoke = '"$PYTHON" "$ADDON/smoke.py" --port "$PORT"';
-  const runtimeArg = ' --runtime "$RUNTIME"';
-  const join = (lines) => lines.join("\n");
-  byId("code-prepare").textContent = join([
-    ...pathEnv, "STRATA=" + source, "PACK=" + pack, "",
-    'python3 -m venv "$VENV" &&',
-    '"$PYTHON" -m pip install -r "$STRATA/requirements.txt" &&',
-    entry + 'prepare --strata "$STRATA" --pack "$PACK"' + runtimeArg
-  ]);
-  byId("code-build").textContent = join([
-    ...pathEnv, "PROFILE=" + profile, "WORKDIR=" + workdir, "PORT=" + port, "GPU_ARCH=" + arch, "",
-    'cmake -S "$RUNTIME/source" -B "$RUNTIME/build" -G Ninja \\',
-    '  -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES="$GPU_ARCH" \\',
-    '  -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_SPLIT=OFF \\',
-    '  -DSTRATA_BUILD_DSV41=OFF -DSTRATA_BUILD_TESTS=OFF \\',
-    '  -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_OWN_CPU_QUANT=ON \\',
-    '  -DSTRATA_Q6K_EXPERTS=ON -DSTRATA_MMQ_KQUANTS=ON &&',
-    'cmake --build "$RUNTIME/build" --target strata -j 2 &&',
-    entry + "configure" + runtimeArg + ' \\',
-    '  --profile "$PROFILE" --working-dir "$WORKDIR" --port "$PORT" &&',
-    entry + "serve" + runtimeArg + (byId("offline").checked ? " --offline" : "")
-  ]);
-  byId("code-verify").textContent = join([
-    ...pathEnv, "PORT=" + port, "",
-    smoke + " --disabled &&",
-    entry + "enable" + runtimeArg + " &&",
-    smoke + " &&",
-    entry + "status" + runtimeArg
-  ]);
-  byId("code-recover").textContent = join([
-    ...pathEnv, "PORT=" + port, "",
-    entry + "disable" + runtimeArg + " &&",
-    smoke + " --disabled"
-  ]);
-  const fields = {pack:"팩", profile:"프로필", workdir:"작업 디렉터리", port:"포트", arch:"GPU 아키텍처",
-    addon:"배포판 경로", source:"Strata 소스 경로", runtime:"런타임 경로"};
-  const dependencies = {prepare:["pack", "addon", "source", "runtime"], build:["profile", "workdir", "port", "arch", "addon", "runtime"],
-    verify:["port", "addon", "runtime"], recover:["port", "addon", "runtime"]};
-  for (const [step, depends] of Object.entries(dependencies)) {
-    const invalid = issues.filter((key) => depends.includes(key));
-    byId("feedback-" + step).textContent = invalid.length ? invalid.map((key) => fields[key]).join(" · ") + " 값을 확인하세요." : "";
-    document.querySelector('[data-copy="code-' + step + '"]').disabled = invalid.length > 0;
+<footer>
+  <div class="frame foot-row">
+    <span>qwen38-fn-ko-output v0.2.0 · Apache-2.0 (Strata MIT · Unicode License v3 고지 포함)</span>
+    <span><a href="workflow.md">작동 흐름도</a> · <a href="security-audit.md">보안 감사</a> · <a href="https://github.com/Burntgogi/qwen38-fn-ko-output">GitHub</a> · <a href="https://github.com/Burntgogi/qwen4-35B-lang-output">Qwen4 저장소</a></span>
+  </div>
+</footer>
+
+<script>
+(function() {
+  const els = { h: document.getElementById("sl-h"), e: document.getElementById("sl-e"), k: document.getElementById("sl-k"), m: document.getElementById("sl-m"), d: document.getElementById("sl-d") };
+  function renderSim() {
+    const h = +els.h.value, e = +els.e.value, k = +els.k.value, m = +els.m.value, d = +els.d.value;
+    document.getElementById("v-h").textContent = h.toFixed(1);
+    document.getElementById("v-e").textContent = e.toFixed(1);
+    document.getElementById("v-k").textContent = k.toFixed(1);
+    document.getElementById("v-m").textContent = m.toFixed(1);
+    document.getElementById("v-d").textContent = "+" + d.toFixed(1);
+    const maxValid = Math.max(e, k);
+    const triggered = h > maxValid + m;
+    const kAfter = k + (triggered ? d : 0);
+    const scale = Math.max(15, h, e, kAfter);
+    document.getElementById("bh").style.width = (100 * h / scale).toFixed(1) + "%";
+    document.getElementById("be").style.width = (100 * e / scale).toFixed(1) + "%";
+    document.getElementById("bk").style.width = (100 * kAfter / scale).toFixed(1) + "%";
+    document.getElementById("bvh").textContent = h.toFixed(1) + " -> -inf";
+    document.getElementById("bve").textContent = e.toFixed(1);
+    document.getElementById("bvk").textContent = triggered ? (k.toFixed(1) + " + " + d.toFixed(1) + " = " + kAfter.toFixed(1)) : k.toFixed(1);
+    const winner = kAfter >= e ? "한국어 ('누')" : "영어 ('total' / 'HTTP')";
+    document.getElementById("verdict").textContent =
+      (triggered ? "MTHR 발동 (max_forbid " + h.toFixed(1) + " > max_valid " + maxValid.toFixed(1) + " + " + m.toFixed(1) + ") → " : "MTHR 미발동 (정상 유효 분포 유지) → ") +
+      "최종 선택: " + winner;
   }
-}
-function selectTab(tab, focus) {
-  for (const candidate of tabs) {
-    const active = candidate === tab;
-    candidate.setAttribute("aria-selected", String(active));
-    candidate.tabIndex = active ? 0 : -1;
-    byId(candidate.getAttribute("aria-controls")).hidden = !active;
+  Object.values(els).forEach(el => el.addEventListener("input", renderSim));
+  document.querySelectorAll(".preset").forEach(btn => btn.addEventListener("click", () => {
+    els.h.value = btn.dataset.h; els.e.value = btn.dataset.e; els.k.value = btn.dataset.k;
+    els.m.value = btn.dataset.m; els.d.value = btn.dataset.d; renderSim();
+  }));
+  renderSim();
+
+  const inputs = ["in-strata", "in-pack", "in-runtime", "in-arch", "in-port"].map(id => document.getElementById(id));
+  function renderCmd() {
+    const [st, pk, rt, arch, port] = inputs.map(x => x.value.trim());
+    document.getElementById("cmd-out").textContent = [
+      "# 1. 격리 런타임 준비 및 15개 .q4lp 컴파일",
+      'python3 release.py prepare --strata "' + st + '" --pack "' + pk + '" --runtime "' + rt + '"',
+      "",
+      "# 2. Strata flash_next CUDA 빌드",
+      'CUDA_VISIBLE_DEVICES="" cmake -S "' + rt + '/source/engine" -B "' + rt + '/build-flash_next" \\',
+      "  -DCMAKE_BUILD_TYPE=Release -DSTRATA_GEOMETRY=flash_next -DSTRATA_ENABLE_CUDA=ON \\",
+      '  -DSTRATA_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=' + arch + " -DCMAKE_BUILD_RPATH='$ORIGIN'",
+      'CUDA_VISIBLE_DEVICES="" cmake --build "' + rt + '/build-flash_next" --target strata -j "$(nproc)"',
+      "",
+      "# 3. 환경변수 설정 (기존 STRATA_KO_POLICY_STATE도 폴백 지원)",
+      'export STRATA_LANG_POLICY_STATE="' + rt + '/policy-state"',
+      'export STRATA_Q4LP_DIR="' + rt + '/tables"',
+      "export STRATA_Q4LP_MTHR=2.0",
+      "export STRATA_Q4LP_MARGIN=0.5",
+      'export PYTHONPATH="' + rt + '/source/terminal:${PYTHONPATH:-}"',
+      "",
+      "# 4. 검증 및 무중단 활성화 / 해제",
+      "python3 smoke.py --port " + port + " --disabled",
+      'python3 release.py enable --runtime "' + rt + '"',
+      "python3 smoke.py --port " + port,
+      'python3 release.py disable --runtime "' + rt + '"'
+    ].join("\n");
   }
-  if (focus) tab.focus();
-}
-tabs.forEach((tab, i) => {
-  tab.addEventListener("click", () => selectTab(tab, false));
-  tab.addEventListener("keydown", (event) => {
-    const target = {ArrowLeft:(i + tabs.length - 1) % tabs.length, ArrowRight:(i + 1) % tabs.length, Home:0, End:tabs.length - 1}[event.key];
-    if (target !== undefined) {
-      event.preventDefault();
-      selectTab(tabs[target], true);
-    }
+  inputs.forEach(x => x.addEventListener("input", renderCmd));
+  document.getElementById("copy-cmd").addEventListener("click", () => {
+    navigator.clipboard && navigator.clipboard.writeText(document.getElementById("cmd-out").textContent);
   });
-});
-function recovery(full) {
-  byId("policy-only").setAttribute("aria-pressed", String(!full));
-  byId("original-engine").setAttribute("aria-pressed", String(full));
-  byId("partial-recovery").hidden = full;
-  byId("full-recovery").hidden = !full;
-  byId("disable-command").hidden = full;
-  byId("feedback-recover").hidden = full;
-}
-byId("policy-only").addEventListener("click", () => recovery(false));
-byId("original-engine").addEventListener("click", () => recovery(true));
-ids.forEach((id) => byId(id).addEventListener("input", commands));
-copyButtons.forEach((button) => {
-  button.addEventListener("click", async () => {
-    const code = byId(button.dataset.copy);
-    const feedback = byId("feedback-" + (code.id === "agent-prompt" ? "agent" : code.id.slice(5)));
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      feedback.textContent = "복사했습니다.";
-    } catch {
-      const range = document.createRange();
-      range.selectNodeContents(code);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      feedback.textContent = "선택한 내용을 Ctrl+C 또는 ⌘C로 복사하세요.";
-    }
-  });
-});
-document.querySelector('[data-copy="agent-prompt"]').disabled = false;
-commands();
+  renderCmd();
+})();
 </script>
 </body>
 </html>

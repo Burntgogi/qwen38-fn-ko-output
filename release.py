@@ -1,9 +1,8 @@
-"""Prepare and control the source release of Strata's Korean output policy."""
-
+"""Isolated release manager for Qwen 3.8 Flash Next Multilingual Output Policy on Strata 0.1.75+."""
+from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -12,241 +11,207 @@ import sys
 import tarfile
 import tempfile
 
-from patch_ko_controller import patch_controller
-from patch_strata_utf8_request import generate_request_source, verify_source
-from utf8_policy_table import compile_table
-
+from qwen38_lang_policy import PROFILES, PolicyEngine, VocabPack, patch_strata
 
 HERE = Path(__file__).resolve().parent
-TESTED_UPSTREAM = "09b603886925994d0d4461857b01321ef3aa431c"
-COMMIT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-STOP = {248044: "<|endoftext|>", 248046: "<|im_end|>"}
-PIECES_SHA = "06e3e9fe66f303225951f9bef073285be4de55098b1f51d640f0e37b9dd24e67"
-TABLE_SHA = "51dd36c2b7e6758f93b3b99837e0c3ceeea41642cabf7208d327ab855b8d4ad6"
-PATCHES = {"src/core/verify.cpp": verify_source, "src/program/generate.cpp": generate_request_source,
-           "serve/server.py": patch_controller}
-UNSUPPORTED = {"--batch", "--batch-mtp", "--slots", "--parallel", "--mtp-prob", "--mtp-coupled", "--eos-ids"}
-STATE_ENV = "STRATA_KO_POLICY_STATE"
-TABLE_ENV = "STRATA_KO_UTF8_TABLE"
+DEFAULT_PROFILES = tuple(PROFILES.keys())
+STATE_ENV = "STRATA_LANG_POLICY_STATE"
+LEGACY_STATE_ENV = "STRATA_KO_POLICY_STATE"
+DIR_ENV = "STRATA_Q4LP_DIR"
+MTHR_ENV = "STRATA_Q4LP_MTHR"
+COMMIT_RE = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
-
-
-def write_json(path, value):
-    write_private(path, (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-
-
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def write_private(path, data):
-    pending = None
+def _write_atomic(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
     try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-            pending = Path(stream.name)
-            stream.write(data)
-        pending.replace(path)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            tmp = Path(f.name)
+            f.write(data)
+        tmp.replace(path)
     finally:
-        if pending is not None:
-            pending.unlink(missing_ok=True)
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
-def set_policy(runtime, policy):
-    write_private(runtime / "policy-state", (policy + "\n").encode("ascii"))
-
-
-def checked_source_members(members):
-    for member in members:
-        if not (member.isfile() or member.isdir()):
-            raise tarfile.FilterError(f"unexpected archive entry type: {member.name!r}")
-    return members
-
-
-def export_source(checkout, target):
+def _export_git_head(checkout: Path, dest: Path) -> str:
     git = ["git", "--no-replace-objects"]
     head = subprocess.check_output([*git, "rev-parse", "--verify", "HEAD^{commit}"], cwd=checkout, text=True).strip()
-    if not COMMIT_ID.fullmatch(head):
-        raise ValueError("could not resolve a Strata source commit")
-    target.mkdir()
-    with tempfile.TemporaryFile() as stream:
-        subprocess.run([*git, "archive", "--format=tar", head], cwd=checkout, stdout=stream, check=True)
-        stream.seek(0)
-        with tarfile.open(fileobj=stream) as source:
-            members = checked_source_members(source.getmembers())
-            source.extractall(target, members=members, filter="data")
+    if not COMMIT_RE.fullmatch(head):
+        raise ValueError(f"invalid Strata git HEAD: {head!r}")
+    dest.mkdir(parents=True)
+    with tempfile.TemporaryFile() as buf:
+        subprocess.run([*git, "archive", "--format=tar", head], cwd=checkout, stdout=buf, check=True)
+        buf.seek(0)
+        with tarfile.open(fileobj=buf) as tar:
+            members = tar.getmembers()
+            for m in members:
+                if not (m.isfile() or m.isdir()):
+                    raise tarfile.FilterError(f"rejected archive entry: {m.name!r}")
+            tar.extractall(dest, members=members, filter="data")
     return head
 
 
-def apply_patches(source):
-    for name, patch in PATCHES.items():
-        target = source / name
-        try:
-            patched = patch(target)
-        except (FileNotFoundError, ValueError, SyntaxError) as exc:
-            raise ValueError(f"Strata patch is incompatible with {name}: {exc}") from exc
-        target.write_text(patched, encoding="utf-8", newline="\n")
-        if target.suffix == ".cpp":
-            shutil.copyfile(HERE / "ko_utf8_policy.hpp", target.parent / "ko_utf8_policy.hpp")
-    shutil.copyfile(HERE / "ko_serving_policy.py", source / "serve/ko_serving_policy.py")
+def load_pack_vocab(pack_dir: Path, vocab_size: int = 0) -> VocabPack:
+    """Load vocabulary from Strata pack/tokenizer (vocab.json+token_type.json, tiktoken.model, or HF tokenizer.json)."""
+    if (pack_dir / "tiktoken.model").is_file() and (pack_dir / "tokenizer_config.json").is_file():
+        return VocabPack.from_qwen4_tiktoken(pack_dir / "tiktoken.model", pack_dir / "tokenizer_config.json")
+    tok_dir = pack_dir / "tokenizer" if (pack_dir / "tokenizer").is_dir() else pack_dir
+    if (tok_dir / "tiktoken.model").is_file() and (tok_dir / "tokenizer_config.json").is_file():
+        return VocabPack.from_qwen4_tiktoken(tok_dir / "tiktoken.model", tok_dir / "tokenizer_config.json")
+
+    bs = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
+    cs = list(bs)
+    extra = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + extra)
+            extra += 1
+    bdec = {chr(c): b for b, c in zip(bs, cs)}
+
+    if (tok_dir / "vocab.json").is_file() and (tok_dir / "token_type.json").is_file():
+        vocab_json = json.loads((tok_dir / "vocab.json").read_text(encoding="utf-8-sig"))
+        kinds = [int(k) for k in json.loads((tok_dir / "token_type.json").read_text(encoding="utf-8-sig"))]
+        n = max(len(vocab_json), vocab_size)
+        if len(kinds) < n:
+            kinds.extend([5] * (n - len(kinds)))
+        tokens = [b""] * n
+        ctrl: dict[int, str] = {}
+        for text, idx in vocab_json.items():
+            if int(kinds[idx]) in (3, 4):
+                tokens[idx] = text.encode("utf-8")
+                ctrl[idx] = text
+            else:
+                tokens[idx] = bytes(bdec[ch] for ch in text) if all(ch in bdec for ch in text) else text.encode("utf-8")
+    elif (tok_dir / "tokenizer.json").is_file():
+        tj = json.loads((tok_dir / "tokenizer.json").read_text(encoding="utf-8-sig"))
+        model_vocab: dict[str, int] = tj.get("model", {}).get("vocab", {})
+        added = tj.get("added_tokens", [])
+        max_id = max(
+            [max(model_vocab.values(), default=-1)] + [int(t["id"]) for t in added if "id" in t]
+        )
+        n = max(max_id + 1, vocab_size)
+        tokens = [b""] * n
+        kinds = [5] * n
+        ctrl = {}
+        for text, idx in model_vocab.items():
+            idx = int(idx)
+            tokens[idx] = bytes(bdec[ch] for ch in text) if all(ch in bdec for ch in text) else text.encode("utf-8")
+            kinds[idx] = 1
+        for entry in added:
+            idx = int(entry["id"])
+            content = str(entry["content"])
+            if entry.get("special", False):
+                tokens[idx] = content.encode("utf-8")
+                kinds[idx] = 3
+                ctrl[idx] = content
+            else:
+                tokens[idx] = content.encode("utf-8")
+                kinds[idx] = 1
+    else:
+        raise FileNotFoundError(f"no supported tokenizer files found under {tok_dir}")
+    eos = [i for i, t in ctrl.items() if t in ("<|endoftext|>", "<|im_end|>")]
+    if not eos:
+        raise ValueError("could not locate EOS control tokens in pack")
+    return VocabPack.from_raw(tokens, kinds, eos, ctrl)
 
 
-def compile_pack_table(source, pack):
-    sys.path.insert(0, str(source / "tools"))
-    try:
-        from strata_tokenizer import Tokenizer
-    finally:
-        sys.path.pop(0)
+def cmd_prepare(args: argparse.Namespace) -> int:
+    runtime = args.runtime.resolve()
+    if runtime.exists():
+        raise ValueError(f"runtime already exists: {runtime}")
+    strata_src = args.strata.resolve(strict=True)
+    pack_dir = args.pack.resolve(strict=True)
+    profiles = tuple(p.strip() for p in args.profiles.split(",") if p.strip()) if args.profiles else DEFAULT_PROFILES
+    runtime.parent.mkdir(parents=True, exist_ok=True)
 
-    folder = pack / "tokenizer"
-    vocab = read_json(folder / "vocab.json")
-    kinds = read_json(folder / "token_type.json")
-    config = read_json(folder / "tokenizer.json")
-    if len(vocab) != 248320 or set(vocab.values()) != set(range(len(vocab))):
-        raise ValueError("expected contiguous Qwen3.8 Flash Next tokenizer IDs")
-    tokens = [None] * len(vocab)
-    for text, index in vocab.items():
-        tokens[index] = text
-    if any(tokens[index] != text for index, text in STOP.items()):
-        raise ValueError("the pack has unexpected EOS tokens")
-    # token_bytes uses the vocabulary and byte map, independently of BPE merge ordering.
-    if not (folder / "merges.txt").is_file():
-        raise ValueError("the Strata tokenizer folder is missing merges.txt")
-    tokenizer = Tokenizer(tokens, [], kinds, config.get("pre") or "qwen35", config.get("special_ids") or None)
-    payload, meta = compile_table(tokenizer, set(STOP))
-    if meta["pieces_sha256"] != PIECES_SHA or meta["table_sha256"] != TABLE_SHA:
-        raise ValueError("the pack vocabulary or its token types differ from the audited tokenizer")
-    return payload, meta
-
-
-def prepare(args):
-    output = args.runtime.resolve()
-    if output.exists():
-        raise ValueError(f"runtime directory already exists: {output}")
-    pack = args.pack.resolve(strict=True)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".ko-prepare-", dir=output.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".q38lp-stage-", dir=runtime.parent) as tmp:
         staged = Path(tmp) / "runtime"
-        source = staged / "source"
+        src = staged / "source"
         staged.mkdir(mode=0o700)
-        commit = export_source(args.strata.resolve(strict=True), source)
-        try:
-            apply_patches(source)
-        except ValueError as exc:
-            raise ValueError(f"{exc} (checkout {commit[:12]}; tested baseline {TESTED_UPSTREAM[:12]})") from exc
-        payload, meta = compile_pack_table(source, pack)
-        (staged / "utf8-policy.bin").write_bytes(payload)
-        write_json(staged / "runtime.json", {"upstream": commit, "pack": str(pack), "tokenizer": meta})
-        set_policy(staged, "off")
-        staged.rename(output)
-    if commit != TESTED_UPSTREAM:
-        print(f"Strata {commit[:12]}: source patch applied. Build and run the smoke checks before use.", file=sys.stderr)
-    print(output)
+        commit = _export_git_head(strata_src, src)
+
+        if not (src / "engine" / "src" / "core" / "verify.cpp").is_file():
+            raise ValueError(
+                "Strata checkout does not match the Strata 0.1.75+ monorepo layout (engine/ + terminal/). "
+                "Update Strata to 0.1.75.1+ (default flash_next geometry)."
+            )
+
+        # Apply anchor-based 5-file zero-copy GPU patch + copy native headers & Python package
+        patched = patch_strata(src)
+        for rel, content in patched.items():
+            (src / rel).write_text(content, encoding="utf-8", newline="\n")
+        for hdr in ("qwen4_policy.hpp", "qwen4_strata_bridge.hpp"):
+            shutil.copyfile(HERE / "native" / hdr, src / "engine/src/core" / hdr)
+            shutil.copyfile(HERE / "native" / hdr, src / "engine/src/program" / hdr)
+        shutil.copyfile(HERE / "native/qwen4_gpu_mask.cuh", src / "engine/src/kernels/cuda/qwen4_gpu_mask.cuh")
+        shutil.copytree(HERE / "qwen38_lang_policy", src / "terminal/qwen38_lang_policy")
+        shutil.copytree(HERE / "assets/ucd17", src / "terminal/assets/ucd17")
+
+        vocab = load_pack_vocab(pack_dir, vocab_size=int(getattr(args, "vocab_size", 0) or 0))
+        tables_dir = staged / "tables"
+        tables_dir.mkdir()
+        manifest_tables: dict[str, dict] = {}
+        for prof in profiles:
+            eng = PolicyEngine(prof, vocab)
+            blob = eng.serialize()
+            out_file = tables_dir / f"{prof}.q4lp"
+            out_file.write_bytes(blob)
+            manifest_tables[prof] = {
+                "file": out_file.name,
+                "sha256": hashlib.sha256(blob).hexdigest(),
+                "asset_fingerprint": eng.compile_asset_fingerprint,
+                "states": eng.num_states,
+                "mask_bytes": eng.runtime_bytes,
+            }
+
+        meta = {
+            "target_model": "Qwen3.8-Flash-Next",
+            "strata_geometry": "flash_next",
+            "upstream_commit": commit,
+            "pack": str(pack_dir),
+            "vocab_size": len(vocab.tokens),
+            "pieces_sha256": vocab.pieces_sha256,
+            "control_schema_sha256": vocab.control_schema_sha256,
+            "eos_ids": list(vocab.eos_ids),
+            "tables": manifest_tables,
+        }
+        _write_atomic(staged / "runtime.json", (json.dumps(meta, indent=2) + "\n").encode("utf-8"))
+        _write_atomic(staged / "policy-state", b"off\n")
+        staged.rename(runtime)
+    print(runtime)
+    return 0
 
 
-def prepared(runtime):
-    meta = read_json(runtime / "runtime.json")
-    commit = meta["upstream"]
-    if not isinstance(commit, str) or not COMMIT_ID.fullmatch(commit) or meta["tokenizer"]["table_sha256"] != TABLE_SHA:
-        raise ValueError("runtime commit or policy table fingerprint is invalid")
-    return Path(meta["pack"])
-
-
-def profile_with_engine(config, pack, engine, working_dir):
-    if not isinstance(config, dict) or not isinstance(config.get("args"), list) or not config.get("exe"):
-        raise ValueError("expected a Strata server JSON with exe and args")
-    if not all(isinstance(value, str) for value in config["args"]):
-        raise ValueError("Strata's engine args must be strings")
-    options = [re.split(r"[=\s]", value, maxsplit=1)[0] for value in config["args"] if value.startswith("--")]
-    incompatible = UNSUPPORTED.intersection(options)
-    if incompatible or config.get("split_serve") or (config.get("replicas") or 1) != 1 or (config.get("parallel") or 1) != 1:
-        raise ValueError(f"profile is outside the verified single-request engine path: {sorted(incompatible)}")
-    if TABLE_ENV in (config.get("env") or {}):
-        raise ValueError(f"remove {TABLE_ENV} from the engine profile before using the release launcher")
-    native = config["args"]
-    if options.count("--pack") != 1 or "--pack" not in native or native[-1] == "--pack":
-        raise ValueError("expected one --pack followed by its path as separate args entries")
-    cwd = (working_dir / (config.get("cwd") or ".")).resolve()
-    if (cwd / native[native.index("--pack") + 1]).resolve() != pack:
-        raise ValueError("the profile's engine pack must match prepare --pack")
-    tokenizer = pack / "tokenizer"
-    if config.get("tokenizer") and (working_dir / config["tokenizer"]).resolve() != tokenizer.resolve():
-        raise ValueError("the controller tokenizer must be the same tokenizer as the engine pack")
-    return {**config, "exe": str(engine), "tokenizer": str(tokenizer)}
-
-
-def configure(args):
-    pack = prepared(args.runtime)
-    engine = args.runtime / "build/strata"
-    if not engine.is_file() or not os.access(engine, os.X_OK):
-        raise ValueError("build the strata target in RUNTIME/build first")
-    working_dir = args.working_dir.resolve(strict=True)
-    config = profile_with_engine(read_json(args.profile), pack, engine, working_dir)
-    # Store only the paths here. The original JSON stays in place, including any API-key setting.
-    write_json(args.runtime / "launch.json", {"profile": str(args.profile.resolve(strict=True)),
-                                             "working_dir": str(working_dir), "port": args.port})
-    print(f"Prepared launch on 127.0.0.1:{args.port} using {config['exe']}")
-
-
-def serve(args):
-    pack = prepared(args.runtime)
-    table = args.runtime / "utf8-policy.bin"
-    if digest(table) != TABLE_SHA:
-        raise ValueError("the runtime policy table changed; prepare a fresh runtime")
-    launch = read_json(args.runtime / "launch.json")
-    cwd = Path(launch["working_dir"])
-    config = profile_with_engine(read_json(Path(launch["profile"])), pack, args.runtime / "build/strata", cwd)
-    # Keep the rewritten profile private and temporary even when it contains a key.
-    with tempfile.TemporaryDirectory(prefix="qwen38-ko-profile-") as tmp:
-        profile = Path(tmp) / "serving.json"
-        write_json(profile, config)
-        env = {**os.environ, STATE_ENV: str(args.runtime / "policy-state"), TABLE_ENV: str(table)}
-        server = args.runtime / "source/serve/server.py"
-        command = [sys.executable, str(server), "--engine", "strata", "--config", str(profile),
-                   "--host", "127.0.0.1", "--port", str(launch["port"])]
-        if args.offline:
-            command.append("--offline")
-        return subprocess.call(command, cwd=cwd, env=env)
-
-
-def policy(args):
-    prepared(args.runtime)
+def cmd_policy(args: argparse.Namespace) -> int:
+    runtime = args.runtime.resolve(strict=True)
+    if not (runtime / "runtime.json").is_file():
+        raise ValueError("invalid runtime: missing runtime.json")
     if args.action != "status":
-        set_policy(args.runtime, "auto" if args.action == "enable" else "off")
-    print((args.runtime / "policy-state").read_text(encoding="ascii").strip())
+        state = "auto" if args.action == "enable" else "off"
+        _write_atomic(runtime / "policy-state", (state + "\n").encode("ascii"))
+    print((runtime / "policy-state").read_text(encoding="ascii").strip())
+    return 0
 
 
-def parse_args():
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="action", required=True)
-    for name in ("prepare", "configure", "serve", "enable", "disable", "status"):
-        command = commands.add_parser(name)
-        command.add_argument("--runtime", type=Path, required=True)
-    commands.choices["prepare"].add_argument("--strata", type=Path, required=True,
-                                             help="Strata Git checkout to export and patch at its current HEAD")
-    commands.choices["prepare"].add_argument("--pack", type=Path, required=True)
-    commands.choices["serve"].add_argument("--offline", action="store_true",
-                                           help="use Strata's local-only runtime mode")
-    configure_parser = commands.choices["configure"]
-    configure_parser.add_argument("--profile", type=Path, required=True)
-    configure_parser.add_argument("--working-dir", type=Path, default=Path.cwd())
-    configure_parser.add_argument("--port", type=int, default=18095)
-    args = parser.parse_args()
-    args.runtime = args.runtime.resolve()
-    if args.action == "configure" and not 1 <= args.port <= 65535:
-        parser.error("--port must be between 1 and 65535")
-    return args
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="action", required=True)
+    for name in ("prepare", "enable", "disable", "status"):
+        sp = sub.add_parser(name)
+        sp.add_argument("--runtime", type=Path, required=True)
+    sub.choices["prepare"].add_argument("--strata", type=Path, required=True)
+    sub.choices["prepare"].add_argument("--pack", type=Path, required=True)
+    sub.choices["prepare"].add_argument("--profiles", type=str, default=",".join(DEFAULT_PROFILES))
+    sub.choices["prepare"].add_argument("--vocab-size", type=int, default=0)
+    args = p.parse_args(argv)
+    return cmd_prepare(args) if args.action == "prepare" else cmd_policy(args)
 
 
 if __name__ == "__main__":
-    args = parse_args()
-    action = {"prepare": prepare, "configure": configure, "serve": serve}.get(args.action, policy)
     try:
-        sys.exit(action(args))
-    except KeyboardInterrupt:
-        sys.exit(130)
-    except (ImportError, KeyError, OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as exc:
-        sys.exit(f"qwen38-ko: {exc}")
+        sys.exit(main())
+    except Exception as exc:
+        sys.exit(f"q38lp-release: {exc}")

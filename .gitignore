@@ -1,3 +1,30 @@
+# Python & test artifacts
 __pycache__/
-*.pyc
-/runtime/
+*.py[cod]
+*.pyd
+*.so
+*.dll
+*.exe
+*.obj
+*.exp
+*.lib
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+dist/
+build/
+
+# Compiled binary policy tables & release archives
+*.q4lp
+*.tar.gz
+*.zip
+
+# Local environments & secrets
+.env
+*.env
+.venv/
+venv/
+
+# Temporary scratch files
+tmp_*.sh
+tmp_*.py

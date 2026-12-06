@@ -1,43 +1,44 @@
-# 작동 흐름도
+# 작동 흐름도 (v0.2.0)
 
-[설치 안내](../README.md) · [웹 안내](index.html)
+[README (한국어)](../README.md) · [README (English)](../README.en.md) · [웹 안내](index.html)
 
-## 요청 한 건이 처리되는 순서
-
-```mermaid
-flowchart TD
-    A[클라이언트가 요청 전송] --> B{요청에서 off 지정?}
-    B -- 예 --> L[Strata 기존 생성 경로]
-    B -- 아니요 --> C{운영 스위치가 켜져 있고<br/>지원하는 요청인가?}
-    C -- 아니요 --> D{요청이 on을 강제했나?}
-    D -- 예 --> E[HTTP 400]
-    D -- 아니요 --> L
-    C -- 예 --> F{on 지정 또는<br/>auto가 한국어 일반 텍스트로 분류?}
-    F -- 아니요 --> L
-    F -- 예 --> G[현재 UTF-8 상태와 토큰 바이트로<br/>허용 토큰 계산]
-    G --> H[CUDA 샘플러가 허용 토큰에서 선택]
-    H --> I[확정 토큰으로 UTF-8 상태 갱신]
-    I --> J{생성 종료?}
-    J -- 아니요 --> G
-    J -- 예 --> K[응답과 적용 헤더 on]
-    L --> M[응답과 적용 헤더 off 또는 off/이유]
-```
-
-`auto`는 요청에 한자나 원문 보존 지시가 있으면 기존 경로를 사용합니다. 한국어 일반 텍스트를 제한하는 경우에는 토큰이 글자의 중간 바이트까지만 담더라도 다음 토큰에서 이어 쓸 수 있습니다. 엔진은 글자를 완성할 수 없는 종료 토큰이나 한자를 완성하는 토큰을 제외합니다. 한자 전용 요청을 강제로 제한했을 때 글자를 한 번도 생성하지 않고 종료할 수 있습니다.
-
-## 설치에서 복구까지
+## 1. 요청 처리 및 GPU L2 마스킹 흐름
 
 ```mermaid
 flowchart LR
-    P[Strata 체크아웃과 기존 모델·팩·프로필 확인] --> Q{소스 패치와<br/>토크나이저 검사 통과?}
-    Q -- 아니요 --> X[실패한 항목 표시]
-    Q -- 예 --> R[별도 CUDA 엔진 빌드]
-    R --> S[루프백에서 정책 off로 시작]
-    S --> T{해제 상태와 적용 상태<br/>검증 통과?}
-    T -- 예 --> U[필요한 클라이언트 연결]
-    T -- 아니요 --> V[별도 서버 종료<br/>기존 서버에서 모델 확인]
-    U --> W[정책만 끄기]
-    U --> V
+    A["HTTP 요청<br/>OpenAI / Responses / Anthropic"] --> B["Service.prepare()<br/>language_policy / ko_output_policy 라우팅<br/>+ 동적 lang_allow 생성"]
+    B --> C{"정책 활성?"}
+    C -- "아니오 (off / abstain)" --> Z["기존 Strata 원본 경로<br/>0% 변경"]
+    C -- "예 (15개 프로파일)" --> D["디코딩 윈도우 (T = 1..5)<br/>--spec &amp; --pipeline-windows 2"]
+    D --> E{"Theorem 4 Fast-Path?<br/>Greedy &amp; 전 행 argmax 유효"}
+    E -- "예 (Greedy ~99.8%)" --> G["248K 로짓 전개 및<br/>GPU 커널 3개 전체 생략 (~0 us)"]
+    E -- "아니오 (샘플링 또는 누출 스파이크)" --> F["GPU L2 비트셋 (&lt;124 KiB)<br/>+ Margin-Aware MTHR<br/>+ 센티넬 가드 (-1/-2)"]
+    G --> H["커밋 배리어<br/>(ver.commit / pl_commit_async 직전)"]
+    F --> H
+    H --> I["VisibleStreamGuard<br/>+ X-Strata-Lang-Policy<br/>+ X-Strata-Ko-Policy"]
 ```
 
-정책만 끄면 별도 엔진은 계속 실행됩니다. 기존 엔진으로 복구할 때는 별도 서버를 종료하고 원래 실행 명령과 프로필을 사용합니다.
+## 2. 핵심 개선점 (`v0.1.2` → `v0.2.0`)
+
+| 항목 | `v0.1.2` (기존) | `v0.2.0` (현재) |
+| --- | --- | --- |
+| GPU 마스크 메모리 | FP32 `device_bias` 전체 테이블 (수백 MB VRAM) | UCD 17.0.0 팩터화 비트셋 (`<= 124 KiB`, GPU L2 상주) |
+| Greedy 디코딩 | 매 스텝 248K 로짓 전개 + 샘플러 강제 실행 | Theorem 4 Fast-Path (유효 행 ~99.8% 커널 생략) |
+| 자연어 구출 | 없음 (한자 차단 시 어색한 영어 대체 가능) | Margin-Aware MTHR (`margin=0.5`, `+2.0`, 정상 영어 기술어 보존) |
+| 지원 언어 | 한국어(`ko`) 단일 | **15개 프로파일** (`ko`, `en`, `de`, `fr`, `es`, `pl`, `vi`, `sr-Latn`, `ru`, `uk`, `sr-Cyrl`, `ru-strict-script`, `ja`, `zh-Hans`, `zh-Hant`) |
+| 지원 경로 | `pl_finish`·`tools`·`thinking`·인용어 예외 미지원 (`off` 우회) | `--pipeline-windows 2`(`pl_finish`), `tools`, `thinking`, `preserve_literals` 전부 보호 경로 유지 |
+| API 하위 호환 | `ko_output_policy` + `X-Strata-Ko-Policy` | `language_policy` + `X-Strata-Lang-Policy` 및 기존 `ko_output_policy` / `X-Strata-Ko-Policy` / `STRATA_KO_POLICY_STATE` 동시 지원 |
+| Strata 대상 | `0.1.60` 고정 평면 경로 | `Strata 0.1.75+` (`flash_next` 기본 지오메트리) 앵커 기반 자동 호환 (커밋 하드 고정 없음) |
+
+## 3. 설치·검증·롤백 흐름
+
+```mermaid
+flowchart LR
+    P["Strata 0.1.75+ 체크아웃 &amp; Qwen 3.8 FN 팩"] --> Q{"release.py prepare<br/>5파일 앵커 패치 &amp; 15개 .q4lp 컴파일"}
+    Q -- 실패 --> X["Fail-Closed 중단<br/>원본 체크아웃 무변경"]
+    Q -- 성공 --> R["별도 CUDA 엔진 빌드<br/>-DSTRATA_GEOMETRY=flash_next"]
+    R --> S["policy-state=off로 시작<br/>smoke.py --disabled"]
+    S --> T["release.py enable<br/>재기동 없이 즉시 적용"]
+    T --> U["smoke.py &amp; live_audit.py 통과"]
+    U --> V["문제 시 release.py disable<br/>다음 요청부터 즉시 해제"]
+```
