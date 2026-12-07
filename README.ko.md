@@ -1,12 +1,12 @@
 <p align="center"><a href="README.md">English</a> · <strong>한국어</strong></p>
 
-<h1 align="center">qwen38-fn-ko-output<br>Strata용 Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책 (v0.2.0)</h1>
+<h1 align="center">qwen38-fn-ko-output<br>Strata용 Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책 (v0.2.1)</h1>
 
 <p align="center">모델 가중치를 건드리지 않고 Qwen 3.8 Flash Next의 한국어·영어·러시아어·독일어·폴란드어 등 15개 언어에서 이질 스크립트(한자·키릴 등) 누출을 0%로 차단하는 UTF-8 바이트 DFA + GPU L2 비트셋 + Theorem 4 Greedy Fast-Path + Margin-Aware MTHR 애드온.</p>
 
 <p align="center">
   <a href="https://burntgogi.github.io/qwen38-fn-ko-output/"><strong>웹 안내 · MTHR 시뮬레이터 열기</strong></a> ·
-  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.0">v0.2.0 릴리스</a>
+  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.1">v0.2.1 릴리스</a>
 </p>
 
 <p align="center">
@@ -53,7 +53,7 @@ flowchart LR
     H --> I["VisibleStreamGuard<br/>+ X-Strata-Lang-Policy<br/>+ X-Strata-Ko-Policy"]
 ```
 
-1. **요청 분류 및 동적 `lang_allow`** ([serving.py](qwen38_lang_policy/serving.py), [registry.py](qwen38_lang_policy/registry.py)): 명시적 `language_policy`, 기존 `ko_output_policy`(`auto`/`on`/`off`), 언어 지시문, 원문 언어를 판별합니다. 요청에 `tools`나 `thinking`이 있으면 `<tool_call>`/`</tool_call>`, `<think>`/`</think>` 토큰 ID를 토크나이저에서 동적 조회해 허용하고, 인용 보존 요청(`preserve_literals`)의 유효 UTF-8 토큰만 예외 허용합니다.
+1. **요청 분류(`v0.2.1` Script Lattice / Invariant U) 및 동적 `lang_allow`** ([serving.py](qwen38_lang_policy/serving.py), [registry.py](qwen38_lang_policy/registry.py)): 모든 사용자 턴을 순수 함수로 스캔하고(`tool_result`/`function_call_output` 제외, 에이전트·IDE XML 래퍼 제거), `tools`나 하네스 래퍼가 활성화된 상태에서는 Latin 전용 `en` 마스크를 자동 추론하지 않습니다. `auto` 모드에서는 KV 프리픽스 캐시 보존을 위해 `messages[0]`을 변형하지 않습니다. `language_policy`와 기존 `ko_output_policy`(`auto`/`on`/`off`)를 모두 지원하며 `<tool_call>`/`</tool_call>`, `<think>`/`</think>`, `preserve_literals`만 동적 `lang_allow`로 허용합니다.
 2. **UTF-8 바이트 DFA + L2 비트셋** ([ucd.py](qwen38_lang_policy/ucd.py), [qwen4_policy.hpp](native/qwen4_policy.hpp)): 고정된 Unicode 17.0.0(`UCD-17.0.0`) 기준으로 `62–93 KiB` GPU L2 상주 루트 비트셋(`.q4lp`)을 컴파일합니다. `아홉`처럼 여러 토큰으로 나뉜 한글 연속 바이트를 정확히 추적해 한글만 살리고 한자 선행 바이트를 차단합니다.
 3. **Theorem 4 Greedy Optimistic Fast-Path** ([qwen4_strata_bridge.hpp](native/qwen4_strata_bridge.hpp)): 페널티 없는 Greedy 디코딩에서 unmasked argmax(`h_out[0..T-1]`)가 전 행 유효하면 248,320 FP32 로짓 전개와 GPU 커널 3개를 수학적 무손실로 전부 생략합니다.
 4. **Margin-Aware MTHR** ([qwen4_gpu_mask.cuh](native/qwen4_gpu_mask.cuh)): 금지 토큰이 유효 1순위를 `margin(0.5)` 이상 앞설 때만 대상 언어 토큰에 `+2.0` 부스트를 걸어 자연스러운 한국어를 살리고 정상 영어 기술어(`HTTP`, `Python`, `API`)는 100% 보존합니다.
@@ -92,7 +92,7 @@ Dual RTX 3090 (48 GB VRAM) 실서버에서 **Qwen 3.8 Flash Next `GSQ-RCO-IQ3_S`
 | 인용 외국어 보존 (`'累计'`, `'事项'`, `'東京'`) | — | 인용어 보존 + 미인용 한자 **0자** | `extra_allow=8` / `fast_greedy=134/134` |
 | Thinking (`17 * 23 = 391`) & Tool Calling | `PASS` | `PASS` (한자 **0자**) | Thinking `fast_greedy=282/288` (`97.9%`), Tool `extra_allow=4` |
 | 다국어 (`en`, `ru`) & 기존 `ko_output_policy` | — | `PASS` | `ru` GPU 금지 차단 `2회`, `X-Strata-Ko-Policy` 호환 확인 |
-| 자동 단위·속성·전수 테스트 | — | `pytest` **42/42** + 15프로파일 248K 전수 **0 오차** | UCD 17.0.0 1,114,112 코드포인트 전수 검증 포함 |
+| 자동 단위·속성·전수 테스트 | — | `pytest` **56/56** + 15프로파일 248K 전수 **0 오차** | UCD 17.0.0 전수 검증 + `v0.2.1` Script Lattice·텔레메트리 14종 포함 |
 
 ## 설치 방법
 
@@ -108,7 +108,7 @@ Dual RTX 3090 (48 GB VRAM) 실서버에서 **Qwen 3.8 Flash Next `GSQ-RCO-IQ3_S`
 ```bash
 STRATA=/path/to/Strata
 PACK=/path/to/qwen38-fn-pack
-RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.0"
+RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.1"
 
 python3 release.py prepare \
   --strata "$STRATA" \
@@ -144,9 +144,14 @@ export STRATA_Q4LP_DIR="$RUNTIME/tables"
 export STRATA_Q4LP_MTHR=2.0
 export STRATA_Q4LP_MARGIN=0.5
 export PYTHONPATH="$RUNTIME/source/terminal:${PYTHONPATH:-}"
+
+# v0.2.1 선택 운영 환경변수 (저장소 기본값은 모두 미설정):
+# export STRATA_DEFAULT_PROFILE=ko-open                     # 순수 라틴 툴/래퍼 요청 기본 폴백: Hang+Latn 허용, 한자 차단, MTHR 비활성
+# export STRATA_LANG_TELEMETRY_LOG="$RUNTIME/routing-telemetry.jsonl"  # 프라이버시 안전 메타데이터 JSONL (프롬프트 원문 미기록)
+# export STRATA_Q4LP_INJECT_DIRECTIVE=1                     # auto 모드에서 messages[0] 지시문 주입 옵트인 (기본 OFF로 KV 캐시 보존)
 ```
 
-(기존 런처가 `STRATA_KO_POLICY_STATE`만 설정하더라도 폴백으로 인식됩니다.)
+(기존 런처가 `STRATA_KO_POLICY_STATE`만 설정하더라도 폴백으로 인식됩니다. 수집된 텔레메트리는 `python3 benchmarks/analyze_telemetry.py --telemetry "$RUNTIME/routing-telemetry.jsonl"`로 집계할 수 있습니다.)
 
 ## 검증 및 롤백
 

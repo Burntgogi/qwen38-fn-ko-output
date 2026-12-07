@@ -1,12 +1,12 @@
 <p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 
-<h1 align="center">qwen38-fn-ko-output<br>Zero-Overhead Multilingual Output Policy for Qwen 3.8 Flash Next on Strata (v0.2.0)</h1>
+<h1 align="center">qwen38-fn-ko-output<br>Zero-Overhead Multilingual Output Policy for Qwen 3.8 Flash Next on Strata (v0.2.1)</h1>
 
 <p align="center">A checkpoint-agnostic UTF-8 byte-level DFA, GPU L2-resident bitset mask, Theorem 4 greedy fast-path, and Margin-Aware MTHR add-on for Qwen 3.8 Flash Next on Strata 0.1.75+. Blocks cross-script leaks across 15 languages with 0% weight modification and full backward compatibility with legacy <code>ko_output_policy</code> clients.</p>
 
 <p align="center">
   <a href="https://burntgogi.github.io/qwen38-fn-ko-output/"><strong>Open Web Guide &amp; MTHR Simulator</strong></a> ·
-  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.0">v0.2.0 Release</a>
+  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.1">v0.2.1 Release</a>
 </p>
 
 <p align="center">
@@ -52,7 +52,7 @@ flowchart LR
     H --> I["VisibleStreamGuard<br/>+ X-Strata-Lang-Policy<br/>+ X-Strata-Ko-Policy"]
 ```
 
-1. **Request Admission & Dynamic `lang_allow`** ([serving.py](qwen38_lang_policy/serving.py), [registry.py](qwen38_lang_policy/registry.py)): Resolves `language_policy`, legacy `ko_output_policy` (`auto`/`on`/`off`), explicit directives, or prose language. Dynamically resolves `<tool_call>`/`</tool_call>`, `<think>`/`</think>`, and quoted foreign literals (`preserve_literals`) into a bounded valid-UTF-8 `lang_allow` list.
+1. **Request Admission (`v0.2.1` Script Lattice / Invariant U) & Dynamic `lang_allow`** ([serving.py](qwen38_lang_policy/serving.py), [registry.py](qwen38_lang_policy/registry.py)): Scans all human turns as a pure function (skipping `tool_result`/`function_call_output` parts and stripping agent/IDE XML harness wrappers), never infers a Latin-only `en` mask when `tools` or harness wrappers are active, and preserves KV prefix caches by leaving `messages[0]` untouched in `auto` mode. Supports both `language_policy` and legacy `ko_output_policy` (`auto`/`on`/`off`), and dynamically resolves `<tool_call>`/`</tool_call>`, `<think>`/`</think>`, and quoted foreign literals (`preserve_literals`) into `lang_allow`.
 2. **UTF-8 Byte-Level DFA + L2 Bitsets** ([ucd.py](qwen38_lang_policy/ucd.py), [qwen4_policy.hpp](native/qwen4_policy.hpp)): Compiles pinned Unicode 17.0.0 (`UCD-17.0.0`) tables (`62–93 KiB` GPU L2 root bitsets). Handles shared UTF-8 continuation bytes across multi-token Hangul vs Han characters accurately.
 3. **Theorem 4 Greedy Optimistic Fast-Path** ([qwen4_strata_bridge.hpp](native/qwen4_strata_bridge.hpp)): When unmasked greedy argmax tokens `h_out[0..T-1]` are already valid across all window rows (no penalties), skips 248K FP32 logit materialization and all 3 GPU kernels with mathematical exactness.
 4. **Margin-Aware MTHR** ([qwen4_gpu_mask.cuh](native/qwen4_gpu_mask.cuh)): Boosts target-language tokens (`+2.0` on `ko`) only when a forbidden script token decisively beats the best valid token (`max_forbid > max_valid + margin`, default `0.5`).
@@ -88,7 +88,7 @@ Measured on Dual RTX 3090 (48 GB VRAM) running **Qwen 3.8 Flash Next `GSQ-RCO-IQ
 | Quoted Foreign Literals (`'累计'`, `'事项'`, `'東京'`) | — | Preserved + **0** unquoted Han | `extra_allow=8`, `fast_greedy=134/134` |
 | Thinking (`17 * 23 = 391`) & Tool Calling | `PASS` | `PASS` (**0** Han) | Thinking `fast_greedy=282/288` (`97.9%`), Tool `extra_allow=4` |
 | Multilingual (`en`, `ru`) & Legacy `ko_output_policy` | — | `PASS` | `ru` blocked `2` spikes on GPU; dual headers verified |
-| Automated Suite | — | `42/42` pytest + 15-profile 248K **0 mismatches** | Includes exhaustive 1,114,112-codepoint UCD 17.0 proof |
+| Automated Suite | — | `56/56` pytest + 15-profile 248K **0 mismatches** | Includes exhaustive UCD 17.0 proof & 14 `v0.2.1` Script Lattice / telemetry tests |
 
 ## Installation
 
@@ -104,7 +104,7 @@ Measured on Dual RTX 3090 (48 GB VRAM) running **Qwen 3.8 Flash Next `GSQ-RCO-IQ
 ```bash
 STRATA=/path/to/Strata
 PACK=/path/to/qwen38-fn-pack
-RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.0"
+RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.1"
 
 python3 release.py prepare \
   --strata "$STRATA" \
@@ -134,9 +134,14 @@ export STRATA_Q4LP_DIR="$RUNTIME/tables"
 export STRATA_Q4LP_MTHR=2.0
 export STRATA_Q4LP_MARGIN=0.5
 export PYTHONPATH="$RUNTIME/source/terminal:${PYTHONPATH:-}"
+
+# Optional v0.2.1 operator knobs (all unset by default in the repository):
+# export STRATA_DEFAULT_PROFILE=ko-open                     # Pure-Latin tool/wrapper fallback: allows Hang+Latn, blocks Han, disables MTHR
+# export STRATA_LANG_TELEMETRY_LOG="$RUNTIME/routing-telemetry.jsonl"  # Privacy-safe metadata JSONL (zero prompt text)
+# export STRATA_Q4LP_INJECT_DIRECTIVE=1                     # Opt-in legacy messages[0] directive injection in auto mode (off by default to preserve KV cache)
 ```
 
-(`STRATA_KO_POLICY_STATE` is also accepted as a fallback if `STRATA_LANG_POLICY_STATE` is unset.)
+(`STRATA_KO_POLICY_STATE` is also accepted as a fallback if `STRATA_LANG_POLICY_STATE` is unset. Summarize collected telemetry with `python3 benchmarks/analyze_telemetry.py --telemetry "$RUNTIME/routing-telemetry.jsonl"`.)
 
 ## Verification and Rollback
 
