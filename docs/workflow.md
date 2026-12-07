@@ -1,6 +1,6 @@
 # 작동 흐름도 (v0.2.0)
 
-[README (한국어)](../README.md) · [README (English)](../README.en.md) · [웹 안내](index.html)
+[README (English)](../README.md) · [README (한국어)](../README.ko.md) · [웹 안내](index.html)
 
 ## 1. 요청 처리 및 GPU L2 마스킹 흐름
 
