@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Strata 0.1.75.1-0.1.77 (flash_next, MTP/DFlash2)용 Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책 v0.2.2 인터랙티브 가이드">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-00KeZLIr0Mb60nwDfMDVYbdL0RRwZhIK53I7d1M5AmU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>qwen38-fn-ko-output v0.2.2 · Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책</title>
+<meta name="description" content="Strata 0.1.75.1-0.1.77 (flash_next, MTP/DFlash2)용 Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책 v0.2.4 CH_TOOL 인터랙티브 가이드">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0arviMNRgclSQSCrple+siNj6tUqCDbsJDKzjP9K0Mw='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>qwen38-fn-ko-output v0.2.4 · Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책</title>
 <style>
   :root {
     --bg: #0b0e14; --panel: #121722; --panel2: #171e2d; --line: #263147;
@@ -60,35 +60,35 @@
 <body>
 <header>
   <div class="frame">
-    <div class="eyebrow">qwen38-fn-ko-output · v0.2.2 · Strata 0.1.75.1–0.1.77 · Apache-2.0</div>
+    <div class="eyebrow">qwen38-fn-ko-output · v0.2.4 · CH_TOOL · Strata 0.1.75.1–0.1.77 · Apache-2.0</div>
     <h1>Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책</h1>
-    <p class="lead">Strata 0.1.75.1–0.1.77 (<code>flash_next</code>, MTP &amp; DFlash2)에서 모델 가중치를 건드리지 않고 15개 언어의 이질 스크립트 누출을 0%로 차단합니다. GPU L2 상주 비트셋(62–93 KiB), Theorem 4 Greedy Fast-Path, Margin-Aware MTHR, Script Lattice 라우팅, 멀티모달 GENI 우회, <code>allow_structured</code> JSON 보호 및 기존 <code>ko_output_policy</code> 하위 호환을 제공합니다.</p>
+    <p class="lead">Strata 0.1.75.1–0.1.77 (<code>flash_next</code>, MTP &amp; DFlash2)에서 모델 가중치를 건드리지 않고 16개 프로파일로 이질 스크립트 누출을 0%로 차단합니다. GPU L2 상주 비트셋(62–93 KiB), Theorem 4 Greedy Fast-Path, Margin-Aware MTHR, Phase 2 <code>CH_TOOL</code> 채널 분리, Script Lattice 라우팅, 멀티모달 GENI 우회, <code>allow_structured</code> JSON 보호 및 기존 <code>ko_output_policy</code> 하위 호환을 제공합니다.</p>
     <div class="badges">
       <span class="badge">Greedy A/B <strong>102.21%</strong> (85.86 tok/s)</span>
       <span class="badge">Sampled A/B <strong>100.18%</strong> (85.71 tok/s)</span>
       <span class="badge">Fast-Path <strong>830 / 830 (100%)</strong></span>
       <span class="badge">GPU L2 비트셋 <strong>62–93 KiB</strong></span>
-      <span class="badge">지원 언어 <strong>15개 프로파일</strong></span>
-      <span class="badge">Strata <strong>0.1.75.1–0.1.77 이중 앵커</strong></span>
-      <span class="badge">자동 테스트 <strong>67 / 67 pytest</strong></span>
+      <span class="badge">지원 프로파일 <strong>16개 (ko-cjk 포함)</strong></span>
+      <span class="badge">Phase 2 <strong>CH_TOOL 채널 분리</strong></span>
+      <span class="badge">자동 테스트 <strong>71 / 71 pytest</strong></span>
     </div>
   </div>
 </header>
 
 <main class="frame">
   <section>
-    <h2>1. v0.1.2 → v0.2.2 아키텍처 개선 비교</h2>
+    <h2>1. v0.1.2 → v0.2.4 아키텍처 개선 비교</h2>
     <p class="desc">기존 FP32 VRAM 바이어스 테이블 방식에서 Qwen4 다국어 GPU L2 + Script Lattice + Strata 0.1.77 아키텍처로 전면 업그레이드했습니다.</p>
     <div class="card" style="overflow-x:auto">
       <table>
-        <thead><tr><th>항목</th><th>v0.1.2 (기존)</th><th>v0.2.2 (현재)</th></tr></thead>
+        <thead><tr><th>항목</th><th>v0.1.2 (기존)</th><th>v0.2.4 (현재)</th></tr></thead>
         <tbody>
           <tr><td>GPU 마스크 메모리</td><td>FP32 <code>device_bias</code> 전체 테이블 (수백 MB VRAM)</td><td>UCD 17.0.0 팩터화 비트셋 (<strong>62–93 KiB</strong>, GPU L2 상주)</td></tr>
           <tr><td>Greedy 속도</td><td>매 스텝 248K 로짓 전개 + 샘플러 강제 실행</td><td>Theorem 4 Fast-Path (Greedy 유효 행 <strong>100%</strong> 커널 생략)</td></tr>
           <tr><td>자연어 복원</td><td>없음 (한자 차단 시 어색한 영어 대체 가능)</td><td>Margin-Aware MTHR (<code>margin=0.5</code>, <code>+2.0</code>, 정상 영어 기술어 보존)</td></tr>
           <tr><td>라우팅·안전성</td><td>마지막 메시지 단순 휴리스틱</td><td><strong>Script Lattice (Invariant U)</strong>, KV 캐시 보존 <code>auto</code>, 대화 전체 멀티모달 <code>GENI</code> 우회, 명시적 <code>allow_structured</code> JSON 보호</td></tr>
-          <tr><td>지원 언어</td><td>한국어(<code>ko</code>) 단일</td><td><strong>15개 프로파일</strong> (<code>ko</code>, <code>en</code>, <code>de</code>, <code>fr</code>, <code>es</code>, <code>pl</code>, <code>vi</code>, <code>sr-Latn</code>, <code>ru</code>, <code>uk</code>, <code>sr-Cyrl</code>, <code>ru-strict-script</code>, <code>ja</code>, <code>zh-Hans</code>, <code>zh-Hant</code>)</td></tr>
-          <tr><td>지원 경로 &amp; Strata</td><td><code>0.1.60</code> 평면 구조, <code>pl_finish</code>·<code>tools</code> 미지원</td><td>Strata <code>0.1.75.1–0.1.77</code> 이중 앵커 (MTP/DFlash2), <code>--pipeline-windows 2</code>, <code>tools</code>, <code>thinking</code>, <code>preserve_literals</code></td></tr>
+          <tr><td>지원 언어</td><td>한국어(<code>ko</code>) 단일</td><td><strong>16개 프로파일</strong> (<code>ko</code>, <code>ko-cjk</code>, <code>en</code>, <code>de</code>, <code>fr</code>, <code>es</code>, <code>pl</code>, <code>vi</code>, <code>sr-Latn</code>, <code>ru</code>, <code>uk</code>, <code>sr-Cyrl</code>, <code>ru-strict-script</code>, <code>ja</code>, <code>zh-Hans</code>, <code>zh-Hant</code>)</td></tr>
+          <tr><td>지원 경로 &amp; Strata</td><td><code>0.1.60</code> 평면 구조, <code>pl_finish</code>·<code>tools</code> 미지원</td><td>Strata <code>0.1.75.1–0.1.77</code> 이중 앵커 (MTP/DFlash2), <strong>Phase 2 <code>CH_TOOL</code> 패스스루</strong>, <code>--pipeline-windows 2</code>, <code>thinking</code>, <code>preserve_literals</code> 봉쇄</td></tr>
           <tr><td>API 하위 호환</td><td><code>ko_output_policy</code> / <code>X-Strata-Ko-Policy</code></td><td><code>language_policy</code> / <code>X-Strata-Lang-Policy</code> + 기존 필드·헤더·환경변수 동시 지원</td></tr>
         </tbody>
       </table>
@@ -125,12 +125,12 @@
 
   <section>
     <h2>3. Dual RTX 3090 실모델 검증 결과 (Qwen 3.8 FN GSQ-RCO-IQ3_S)</h2>
-    <p class="desc">Strata 0.1.75.1 (<code>flash_next</code>, <code>--pipeline-windows 2</code>, <code>--layer-split 25</code>, <code>--spec 4</code>, MTP)에서 <code>smoke.py</code>와 <code>benchmarks/live_audit.py</code>로 측정한 실측치입니다. Strata 0.1.77 이중 앵커·멀티모달 GENI·<code>allow_structured</code>는 v0.2.2 자동 테스트 67건으로 검증했습니다.</p>
+    <p class="desc">Strata 0.1.75.1 (<code>flash_next</code>, <code>--pipeline-windows 2</code>, <code>--layer-split 25</code>, <code>--spec 4</code>, MTP)에서 <code>smoke.py</code>와 <code>benchmarks/live_audit.py</code>로 측정한 실측치입니다. Strata 0.1.77 이중 앵커·Phase 2 <code>CH_TOOL</code>·<code>ko-cjk</code>·멀티모달 GENI·<code>allow_structured</code>는 v0.2.4 자동 테스트 71건 및 C++20 <code>spec=6</code> 하네스로 검증했습니다.</p>
     <div class="grid-4" style="margin-bottom:14px">
       <div class="card"><div class="kpi-num">102.21%</div><div class="kpi-lbl">Greedy A/B 유지율<br>OFF 84.00 vs AUTO 85.86 tok/s</div></div>
       <div class="card"><div class="kpi-num">100.18%</div><div class="kpi-lbl">Sampled A/B 유지율<br>OFF 85.56 vs AUTO 85.71 tok/s</div></div>
       <div class="card"><div class="kpi-num">0자</div><div class="kpi-lbl">장문·강제 중국어 압박 누출<br>GPU top-1 12회 차단 + MTHR 8회</div></div>
-      <div class="card"><div class="kpi-num">67 / 67</div><div class="kpi-lbl">pytest 통과 · 15/15 프로파일<br>248,320 토큰 전수 0 오차</div></div>
+      <div class="card"><div class="kpi-num">71 / 71</div><div class="kpi-lbl">pytest 통과 · 16개 프로파일<br>C++20 CH_TOOL 하네스 PASS</div></div>
     </div>
   </section>
 
@@ -141,7 +141,7 @@
       <div class="field-grid">
         <div><label for="in-strata">Strata 0.1.75.1–0.1.77 체크아웃 경로</label><input id="in-strata" type="text" value="$HOME/src/Strata"></div>
         <div><label for="in-pack">Qwen 3.8 FN 팩 경로</label><input id="in-pack" type="text" value="$HOME/Strata-data/packs/iq3_s"></div>
-        <div><label for="in-runtime">새 격리 런타임 경로</label><input id="in-runtime" type="text" value="$HOME/.local/share/qwen38-fn-ko-output/v0.2.2"></div>
+        <div><label for="in-runtime">새 격리 런타임 경로</label><input id="in-runtime" type="text" value="$HOME/.local/share/qwen38-fn-ko-output/v0.2.4"></div>
         <div><label for="in-arch">CUDA 아키텍처</label>
           <select id="in-arch">
             <option value="86" selected>86 (RTX 3090 / 3080 / 3070)</option>
@@ -160,7 +160,7 @@
 
 <footer>
   <div class="frame foot-row">
-    <span>qwen38-fn-ko-output v0.2.2 · Apache-2.0 (Strata MIT · Unicode License v3 고지 포함)</span>
+    <span>qwen38-fn-ko-output v0.2.4 · Apache-2.0 (Strata MIT · Unicode License v3 고지 포함)</span>
     <span><a href="https://github.com/Burntgogi/qwen38-fn-ko-output/blob/main/docs/benchmarks.md">실측·비교표</a> · <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/blob/main/docs/configuration.md">API·환경변수</a> · <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/blob/main/docs/workflow.md">작동 흐름도</a> · <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/blob/main/docs/security-audit.md">보안 감사</a> · <a href="https://github.com/Burntgogi/qwen38-fn-ko-output">GitHub</a> · <a href="https://github.com/Burntgogi/qwen4-35B-lang-output">Qwen4 저장소</a></span>
   </div>
 </footer>
@@ -202,7 +202,7 @@
   function renderCmd() {
     const [st, pk, rt, arch, port] = inputs.map(x => x.value.trim());
     document.getElementById("cmd-out").textContent = [
-      "# 1. 격리 런타임 준비 및 15개 .q4lp 컴파일",
+      "# 1. 격리 런타임 준비 및 16개 .q4lp 컴파일",
       'python3 release.py prepare --strata "' + st + '" --pack "' + pk + '" --runtime "' + rt + '"',
       "",
       "# 2. Strata flash_next CUDA 빌드",

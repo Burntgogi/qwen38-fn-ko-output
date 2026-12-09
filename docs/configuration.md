@@ -31,7 +31,7 @@ Full operator environment variables, per-request API schema (including legacy `k
 ```
 
 - `mode`: `"auto"` (default) | `"strict"` | `"off"`
-- `target`: explicit profile (`ko`, `en`, `de`, `fr`, `es`, `pl`, `vi`, `sr-Latn`, `ru`, `uk`, `sr-Cyrl`, `ru-strict-script`, `ja`, `zh-Hans`, `zh-Hant`)
+- `target`: explicit profile (`ko`, `ko-cjk`, `en`, `de`, `fr`, `es`, `pl`, `vi`, `sr-Latn`, `ru`, `uk`, `sr-Cyrl`, `ru-strict-script`, `ja`, `zh-Hans`, `zh-Hant`)
 - `preserve`: list of foreign-script literals dynamically allowlisted in `lang_allow`
 - `allow_structured`: boolean (default `false`). Allows explicit JSON / `response_format` / `json_object` / `json_schema` requests to remain protected instead of abstaining as `off/structured-output`. Safe because ASCII JSON syntax (`{ } [ ] " : ,`) is always permitted in every profile.
 
@@ -40,12 +40,13 @@ Full operator environment variables, per-request API schema (including legacy `k
 - Request field `"ko_output_policy": "auto" | "on" | "off"` continues to work identically.
 - Response headers return **both** `X-Strata-Lang-Policy: strict;profile=ko` and legacy `X-Strata-Ko-Policy: on` (or `off`).
 
-## Script Lattice Routing (`v0.2.1`–`v0.2.2`)
+## Script Lattice Routing & `CH_TOOL` (`v0.2.1`–`v0.2.4`)
 
 - **Pure-function full-history scan**: Reads human text spans across all turns while ignoring `tool_result` / `function_call_output` parts and stripping agent/IDE XML harness wrappers (`<system-reminder>`, `<t3_code_instructions>`, etc.).
 - **Invariant U**: Never narrows below scripts written by the human user; never infers a Latin-only `en` mask when `tools` or harness wrappers are active.
 - **KV-cache safe `auto`**: Leaves `messages[0]` untouched so long prompt prefixes remain cache-eligible across tool loops.
-- **Recent-window multilingual guard**: `multilingual-scripts` abstention checks only the most recent 2 human turns so older foreign snippets in long conversations do not disable protection on later Korean turns.
+- **Recent-window multilingual & `ko-cjk` fallback**: Checks only the most recent 2 non-Latin human turns; when `ko-cjk.q4lp` is compiled, Hangul + Kana/Han i18n sessions route to `strict;profile=ko-cjk;tier=open` (blocking Arabic/Cyrillic) instead of `off/multilingual`.
+- **Phase 2 `CH_TOOL` channel separation**: On tool-enabled requests, `server.py` passes `lang_tool=<open>,<close>` to the C++/CUDA engine so `<tool_call>…</tool_call>` payloads pass all scripts unmasked (while blocking premature EOS and enforcing closure on final budget), and visible text resumes strict masking on the first token after `</tool_call>`.
 - **Conversation-wide multimodal `GENI` abstain**: Checks all messages and both OpenAI/Anthropic image shapes plus `strata_img_keys` so multimodal follow-up turns never collide with Strata's vision prefix.
 
 ## Verification, Audit & Telemetry Commands
