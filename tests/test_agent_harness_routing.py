@@ -434,3 +434,81 @@ def test_stale_old_han_turn_does_not_permanently_disable_korean_session():
     )
     assert plan.profile == "ko"
     assert plan.reason == "inferred-user-hangul"
+
+
+def test_stage1_explicit_policy_blocks_heuristic_preserve_extraction():
+    msgs = [
+        {"role": "system", "content": "한국어로 번역하라. 【보존1】 표지를 그대로 유지하라."},
+        {
+            "role": "user",
+            "content": (
+                '다음 일본어 문단을 JSON으로 번역하라. 【보존1】 표지는 그대로 보존:\n'
+                '{"items":[{"id":"1","text":"「商人にとって、戦の気配は死活問題でございます。」"},'
+                '{"id":"2","text":"「なんだ」"}]}'
+            ),
+        },
+    ]
+    plan = resolve_language_plan(
+        {
+            "response_format": {"type": "json_object"},
+            "language_policy": {"mode": "strict", "target": "ko", "allow_structured": True},
+        },
+        msgs,
+        operator_enabled=True,
+        engine_certified=True,
+    )
+    assert plan.mode == "strict" and plan.profile == "ko"
+    assert plan.preserve_literals == ()
+
+    plan_empty = resolve_language_plan(
+        {"language_policy": {"mode": "auto", "preserve": []}},
+        [{"role": "user", "content": "'東京'은 원문 그대로 보존하고 한국어로 설명해 주세요."}],
+        operator_enabled=True,
+        engine_certified=True,
+    )
+    assert plan_empty.preserve_literals == ()
+
+
+def test_stage1_ko_cjk_fallback_blocks_arabic_and_cyrillic_while_allowing_cjk_i18n():
+    from qwen38_lang_policy.ucd import reference_allowed_bytes
+
+    messages = [
+        {"role": "user", "content": "ja.js의 故郷を最後に殴った 오역을 확인해줘."},
+        {"role": "assistant", "content": "확인하겠습니다."},
+        {"role": "user", "content": "멈춘 부분부터 이어서 작업을 진행할 것."},
+    ]
+    p_no_tbl = resolve_language_plan({}, messages, operator_enabled=True, engine_certified=True, tools_present=True)
+    assert p_no_tbl.profile is None and p_no_tbl.header_value == "off/multilingual"
+
+    p_cjk = resolve_language_plan(
+        {}, messages, operator_enabled=True, engine_certified=True, tools_present=True,
+        available_profiles=frozenset(("ko", "ko-cjk", "en", "ja")),
+    )
+    assert p_cjk.profile == "ko-cjk"
+    assert p_cjk.reason == "multilingual-ko-cjk"
+    assert p_cjk.header_value == "strict;profile=ko-cjk;tier=open"
+    assert p_cjk.use_mthr is False
+
+    assert reference_allowed_bytes('ja:727 "故郷を最後に殴った" 수정 완료'.encode("utf-8"), "ko-cjk")
+    assert not reference_allowed_bytes("의심스러운 줄 را exact하게".encode("utf-8"), "ko-cjk")
+    assert not reference_allowed_bytes("키릴 привет 혼입".encode("utf-8"), "ko-cjk")
+
+
+def test_stage1_visible_stream_guard_typed_holdback_and_no_char_expansion():
+    from qwen38_lang_policy.engine import VisibleStreamGuard, VisibleStreamViolation
+
+    g = VisibleStreamGuard("ko", allowed_literals=("東京",), literal_max_occurrences=(4,))
+    assert g.feed_typed_visible("일본 수도 ") == "일본 수도 "
+    assert g.feed_typed_visible("東") == ""
+    assert g.feed_typed_visible("京입니다.") == "東京입니다."
+    assert g.finish_typed_visible() == ""
+
+    g2 = VisibleStreamGuard("ko", allowed_literals=("東京",), literal_max_occurrences=(4,))
+    assert g2.feed_typed_visible("東") == ""
+    try:
+        g2.feed_typed_visible("방")
+        raise AssertionError("expected VisibleStreamViolation for stray '東'")
+    except VisibleStreamViolation:
+        pass
+    assert "東" not in g2.emitted_visible
+

@@ -88,7 +88,7 @@ def test_release_load_qwen38_pack_vocab(tmp_path: Path):
     assert len(pack.tokens) == 5
     assert set(pack.eos_ids) == {1, 2}
     assert pack.control_schema[3] == "<think>"
-    assert len(rel_mod.DEFAULT_PROFILES) == len(PROFILES) == 15
+    assert len(rel_mod.DEFAULT_PROFILES) == len(PROFILES) == 16
 
 
 def test_release_enable_disable_status(tmp_path: Path, capsys):
