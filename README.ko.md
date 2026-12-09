@@ -1,12 +1,12 @@
 <p align="center"><a href="README.md">English</a> · <strong>한국어</strong></p>
 
-<h1 align="center">qwen38-fn-ko-output<br>Strata용 Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책 (v0.2.1)</h1>
+<h1 align="center">qwen38-fn-ko-output<br>Strata용 Qwen 3.8 Flash Next 제로-오버헤드 다국어 출력 정책 (v0.2.2)</h1>
 
 <p align="center">모델 가중치를 건드리지 않고 Qwen 3.8 Flash Next의 한국어·영어·러시아어·독일어·폴란드어 등 15개 언어에서 이질 스크립트(한자·키릴 등) 누출을 0%로 차단하는 UTF-8 바이트 DFA + GPU L2 비트셋 + Theorem 4 Greedy Fast-Path + Margin-Aware MTHR 애드온.</p>
 
 <p align="center">
   <a href="https://burntgogi.github.io/qwen38-fn-ko-output/"><strong>웹 안내 · MTHR 시뮬레이터 열기</strong></a> ·
-  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.1">v0.2.1 릴리스</a>
+  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.2">v0.2.2 릴리스</a>
 </p>
 
 <p align="center">
@@ -76,7 +76,7 @@ flowchart LR
 ### 호환 범위 및 Strata 버전 정책
 
 - **커밋 하드 고정 없음**: `release.py prepare`는 특정 Strata 커밋 SHA를 잠그지 않고 **5개 파일 소스 앵커 검증**(`engine/` + `terminal/` 모노레포 구조, Strata `0.1.75+`)으로 패치합니다. 앵커가 어긋나면 빌드 전에 즉시 fail-closed 중단됩니다.
-- **실측 검증 기준선**: Strata `0.1.75.1` (`e654c31512de7dce66cd767c210ffb28d8e26fb9`, `-DSTRATA_GEOMETRY=flash_next` 기본 지오메트리)에서 빌드·실모델 검증을 완료했고, Strata `0.1.75.2` `HEAD` (`209be8e612`)에서도 5개 파일 패치 무수정 통과를 확인했습니다. (구 Strata `0.1.60` 평면 구조가 필요하면 [`v0.1.2`](https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.1.2) 릴리스를 사용하세요.)
+- **실측 검증 기준선**: Strata `0.1.75.1` (`e654c31512de7dce66cd767c210ffb28d8e26fb9`, `-DSTRATA_GEOMETRY=flash_next` 기본 지오메트리) 실모델 검증 완료, `v0.2.2`에서 Strata `0.1.75.1`~`0.1.77`(`v0.2.29`) 이중 `ver.run()` 앵커·DFlash2 지원·대화 전체 멀티모달 `GENI` abstain(`strata_img_keys` 이중 방어)·명시적 `allow_structured` JSON 보호를 추가했습니다. (구 Strata `0.1.60` 평면 구조는 [`v0.1.2`](https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.1.2) 참고.)
 - **우회(Pass-through) 경로**: `response_format` 구조화 출력, `logprobs`, 이미지 입력, 다국어 병렬 표 요청은 `auto` 모드에서 자동으로 비적용(`X-Strata-Lang-Policy: off/...`)됩니다.
 
 ## 실서버 검증 결과
@@ -92,7 +92,7 @@ Dual RTX 3090 (48 GB VRAM) 실서버에서 **Qwen 3.8 Flash Next `GSQ-RCO-IQ3_S`
 | 인용 외국어 보존 (`'累计'`, `'事项'`, `'東京'`) | — | 인용어 보존 + 미인용 한자 **0자** | `extra_allow=8` / `fast_greedy=134/134` |
 | Thinking (`17 * 23 = 391`) & Tool Calling | `PASS` | `PASS` (한자 **0자**) | Thinking `fast_greedy=282/288` (`97.9%`), Tool `extra_allow=4` |
 | 다국어 (`en`, `ru`) & 기존 `ko_output_policy` | — | `PASS` | `ru` GPU 금지 차단 `2회`, `X-Strata-Ko-Policy` 호환 확인 |
-| 자동 단위·속성·전수 테스트 | — | `pytest` **56/56** + 15프로파일 248K 전수 **0 오차** | UCD 17.0.0 전수 검증 + `v0.2.1` Script Lattice·텔레메트리 14종 포함 |
+| 자동 단위·속성·전수 테스트 | — | `pytest` **67/67** + 15프로파일 248K 전수 **0 오차** | UCD 17.0.0 전수 + Strata `0.1.77` 이중 앵커·멀티모달 `GENI`·`allow_structured`·Script Lattice 회귀 포함 |
 
 ## 설치 방법
 
@@ -108,7 +108,7 @@ Dual RTX 3090 (48 GB VRAM) 실서버에서 **Qwen 3.8 Flash Next `GSQ-RCO-IQ3_S`
 ```bash
 STRATA=/path/to/Strata
 PACK=/path/to/qwen38-fn-pack
-RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.1"
+RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.2"
 
 python3 release.py prepare \
   --strata "$STRATA" \

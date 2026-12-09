@@ -1,12 +1,12 @@
 <p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 
-<h1 align="center">qwen38-fn-ko-output<br>Zero-Overhead Multilingual Output Policy for Qwen 3.8 Flash Next on Strata (v0.2.1)</h1>
+<h1 align="center">qwen38-fn-ko-output<br>Zero-Overhead Multilingual Output Policy for Qwen 3.8 Flash Next on Strata (v0.2.2)</h1>
 
 <p align="center">A checkpoint-agnostic UTF-8 byte-level DFA, GPU L2-resident bitset mask, Theorem 4 greedy fast-path, and Margin-Aware MTHR add-on for Qwen 3.8 Flash Next on Strata 0.1.75+. Blocks cross-script leaks across 15 languages with 0% weight modification and full backward compatibility with legacy <code>ko_output_policy</code> clients.</p>
 
 <p align="center">
   <a href="https://burntgogi.github.io/qwen38-fn-ko-output/"><strong>Open Web Guide &amp; MTHR Simulator</strong></a> ·
-  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.1">v0.2.1 Release</a>
+  <a href="https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.2.2">v0.2.2 Release</a>
 </p>
 
 <p align="center">
@@ -73,7 +73,7 @@ All **15 profiles** are exhaustively verified against Qwen 3.8 Flash Next's 248,
 ### Strata Compatibility Policy
 
 - **No hardcoded commit lock**: `release.py prepare` verifies 5 unique source anchors across Strata `0.1.75+` (`engine/` + `terminal/` monorepo layout) and fails closed if upstream anchors drift.
-- **Verified baseline**: Built and live-tested on Strata `0.1.75.1` (`e654c31512de7dce66cd767c210ffb28d8e26fb9`, default `-DSTRATA_GEOMETRY=flash_next`); 5-file patch anchors also verified cleanly on Strata `0.1.75.2` `HEAD` (`209be8e612`). For legacy Strata `0.1.60` flat layouts, use [`v0.1.2`](https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.1.2).
+- **Verified baseline**: Built and live-tested on Strata `0.1.75.1` (`e654c31512de7dce66cd767c210ffb28d8e26fb9`, default `-DSTRATA_GEOMETRY=flash_next`); dual-anchor `ver.run()` patching (`0.1.75.1`–`0.1.77` / `v0.2.29`), DFlash2 support, conversation-wide multimodal `GENI` abstain (`strata_img_keys` double guard), and opt-in `allow_structured` JSON protection verified in `v0.2.2`. For legacy Strata `0.1.60` flat layouts, use [`v0.1.2`](https://github.com/Burntgogi/qwen38-fn-ko-output/releases/tag/v0.1.2).
 
 ## Measured Live Results
 
@@ -88,7 +88,7 @@ Measured on Dual RTX 3090 (48 GB VRAM) running **Qwen 3.8 Flash Next `GSQ-RCO-IQ
 | Quoted Foreign Literals (`'累计'`, `'事项'`, `'東京'`) | — | Preserved + **0** unquoted Han | `extra_allow=8`, `fast_greedy=134/134` |
 | Thinking (`17 * 23 = 391`) & Tool Calling | `PASS` | `PASS` (**0** Han) | Thinking `fast_greedy=282/288` (`97.9%`), Tool `extra_allow=4` |
 | Multilingual (`en`, `ru`) & Legacy `ko_output_policy` | — | `PASS` | `ru` blocked `2` spikes on GPU; dual headers verified |
-| Automated Suite | — | `56/56` pytest + 15-profile 248K **0 mismatches** | Includes exhaustive UCD 17.0 proof & 14 `v0.2.1` Script Lattice / telemetry tests |
+| Automated Suite | — | `67/67` pytest + 15-profile 248K **0 mismatches** | Includes UCD 17.0 proof, Strata `0.1.75.1`/`0.1.77` dual-anchor, multimodal `GENI`, `allow_structured`, &amp; Script Lattice tests |
 
 ## Installation
 
@@ -104,7 +104,7 @@ Measured on Dual RTX 3090 (48 GB VRAM) running **Qwen 3.8 Flash Next `GSQ-RCO-IQ
 ```bash
 STRATA=/path/to/Strata
 PACK=/path/to/qwen38-fn-pack
-RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.1"
+RUNTIME="$HOME/.local/share/qwen38-fn-ko-output/v0.2.2"
 
 python3 release.py prepare \
   --strata "$STRATA" \

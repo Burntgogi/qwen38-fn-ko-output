@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qwen38-fn-ko-output"
-version = "0.2.1"
+version = "0.2.2"
 description = "Zero-overhead UTF-8 DFA + GPU L2 bitset multilingual output policy for Qwen 3.8 Flash Next on Strata"
 readme = "README.md"
 license = { file = "LICENSE" }
